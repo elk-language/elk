@@ -1,10 +1,10 @@
 ##[
-	Represents the number of bytes.
+	A StringBuilder is used to efficiently build a string using write / append methods.
 ]##
 sealed primitive class ::Std::StringBuilder < Value
 
 	##[
-		Create a new StringBuilder.
+		Creates a new StringBuilder.
 	]##
 	init(string: String | Char | Byte = ""); end
 
@@ -33,10 +33,10 @@ sealed primitive class ::Std::StringBuilder < Value
 
 		Returns how many bytes were appended.
 	]##
-	overload def write(other: String | Char | Byte): AnyInt; end
-	overload def write(other: String): AnyInt; end
-	overload def write(other: Char): AnyInt; end
-	overload def write(other: Byte): AnyInt; end
+	overload def write(other: String | Char | Byte): Int; end
+	overload def write(other: String): Int; end
+	overload def write(other: Char): Int; end
+	overload def write(other: Byte): Int; end
 
 	##[
 		Returns the accumulated string from the buffer.
@@ -52,28 +52,28 @@ sealed primitive class ::Std::StringBuilder < Value
 	##[
 		Returns the number of accumulated bytes.
 	]##
-	pure def length: AnyInt; end
+	pure def length: Int; end
 
 	##[
 		Returns the capacity of the builder's underlying byte slice.
 		It is the total space allocated for the string being built and
 		includes any bytes already written.
 	]##
-	pure def capacity: AnyInt; end
+	pure def capacity: Int; end
 
 	##[
 		Increases buffer capacity, if necessary,
 		to guarantee space for another n bytes.
 		After grow(n), at least n bytes can be
 		written to buffer without another allocation.
-		If n is negative, method panics.
+		If `size` is negative, method throws an unchecked error.
 	]##
-	pure def grow(size: AnyInt); end
+	def grow(size: AnyInt); end
 
 	##[
 		Resets the StringBuilder to be empty.
 	]##
-	pure def reset: StringBuilder; end
+	def reset: StringBuilder; end
 
 	##[
 		Returns `true` if the buffer is empty; otherwise, `false` is returned.

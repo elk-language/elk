@@ -105,8 +105,18 @@ func (b *StringBuilder) Capacity() int {
 	return b.buf.Cap()
 }
 
-func (b *StringBuilder) Grow(n int) {
+func (b *StringBuilder) Grow(n int) (err Value) {
+	if n < 0 {
+		return Ref(
+			Errorf(
+				OutOfRangeErrorClass,
+				"cannot grow StringBuilder by a negative integer",
+			),
+		)
+	}
+
 	b.buf.Grow(n)
+	return Undefined
 }
 
 func (b *StringBuilder) Length() int {

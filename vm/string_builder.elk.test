@@ -413,6 +413,14 @@ describe "StringBuilder" ->
 
 			assert! sb.capacity == 16
 		end
+
+		should "throw error when trying to decrease capacity" ->
+			sb := Std::StringBuilder("foo")
+
+			assert! sb.capacity == 8
+
+			assert_throws! sb.grow(-1) match Std::OutOfRangeError(message: "cannot grow StringBuilder by a negative integer")
+		end
 	end
 
 	context "reset" ->

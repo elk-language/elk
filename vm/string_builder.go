@@ -14,7 +14,7 @@ func initStringBuilder() {
 		c,
 		symbol.ReservedIdentifierName("init"),
 		func(_ *Thread, args []value.Value) (value.Value, value.Value) {
-			self := value.NewStringBuilder()
+			self := (*value.StringBuilder)(args[0].Pointer())
 			other := args[1]
 			self.Write(other)
 
@@ -174,7 +174,10 @@ func initStringBuilder() {
 		func(_ *Thread, args []value.Value) (value.Value, value.Value) {
 			self := args[0].MustStringBuilder()
 			other := args[1].AsAnyInt()
-			self.Grow(other)
+			err := self.Grow(other)
+			if err.IsNotUndefined() {
+				return value.Undefined, err
+			}
 
 			return value.SmallInt(self.Capacity()).ToValue(), value.Undefined
 		},
