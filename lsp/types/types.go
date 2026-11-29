@@ -45,3 +45,30 @@ type ResponseMessage struct {
 type NotificationMessage struct {
 	MessageWithMethod
 }
+
+type ProgressToken string
+
+type WorkDoneProgressParams struct {
+	/**
+	 * An optional token that a server can use to report work done progress.
+	 */
+	WorkDoneToken *ProgressToken `json:"workDoneToken,omitempty"`
+}
+
+type DocumentUri string
+type URI = string
+type TraceValue string
+type LSPAny = any
+
+type WorkspaceFolder struct {
+	/**
+	 * The associated URI for this workspace folder.
+	 */
+	URI URI `json:"uri"`
+
+	/**
+	 * The name of the workspace folder. Used to refer to this
+	 * workspace folder in the user interface.
+	 */
+	Name string `json:"name"`
+}

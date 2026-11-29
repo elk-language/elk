@@ -16,6 +16,7 @@ import (
 	"github.com/elk-language/elk/info"
 	"github.com/elk-language/elk/info/banner"
 	"github.com/elk-language/elk/lexer"
+	"github.com/elk-language/elk/lsp"
 	"github.com/elk-language/elk/repl"
 	"github.com/elk-language/elk/repl/prompt"
 	"github.com/elk-language/elk/sh"
@@ -133,7 +134,7 @@ func lspCommand() *cobra.Command {
 }
 
 func startLSP() {
-
+	lsp.Start()
 }
 
 // Build the `elk test` command.

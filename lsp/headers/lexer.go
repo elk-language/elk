@@ -1,10 +1,18 @@
 package headers
 
 import (
-	"strings"
 	"unicode/utf8"
 
 	"github.com/elk-language/elk/lsp/headers/token"
+)
+
+type lexerMode uint8
+
+const (
+	zeroLexerMode lexerMode = iota
+	normalLexerMode
+	valueLexerMode
+	reachedEndMode
 )
 
 // Holds the current state of the lexing process.
@@ -18,12 +26,14 @@ type Lexer struct {
 	// the lexer is at.
 	cursor         int
 	newlineCounter int
+	mode           lexerMode
 }
 
 // Instantiates a new lexer for the given regex.
 func NewLexer(source []byte) *Lexer {
 	return &Lexer{
 		source: source,
+		mode:   normalLexerMode,
 	}
 }
 
@@ -44,6 +54,25 @@ func Lex(source []byte) []*token.Token {
 
 func (l *Lexer) Cursor() int {
 	return l.cursor
+}
+
+// Returns true if the end of the header section has been reached.
+func (l *Lexer) ReachedEnd() bool {
+	return l.mode == reachedEndMode
+}
+
+// Lex the given string and return a slice containing all the tokens.
+func (l *Lexer) Lex() []*token.Token {
+	var tokens []*token.Token
+	for {
+		tok := l.Next()
+		if tok.Type == token.END_OF_FILE {
+			break
+		}
+		tokens = append(tokens, tok)
+	}
+
+	return tokens
 }
 
 // Returns true if there is any code left to analyse.
@@ -158,12 +187,19 @@ func (l *Lexer) scanToken() *token.Token {
 		switch char {
 		case ':':
 			l.newlineCounter = 0
+			l.mode = valueLexerMode
 			return l.token(token.COLON)
 		case '\r':
 			switch l.peekChar() {
 			case '\n':
 				l.advanceChar()
 				l.newlineCounter++
+
+				if l.newlineCounter == 2 {
+					l.mode = reachedEndMode
+				} else {
+					l.mode = normalLexerMode
+				}
 				return l.token(token.NEWLINE)
 			default:
 				l.newlineCounter = 0
@@ -171,24 +207,44 @@ func (l *Lexer) scanToken() *token.Token {
 			}
 		default:
 			l.newlineCounter = 0
-			return l.string()
+			switch l.mode {
+			case normalLexerMode:
+				return l.nameString()
+			case valueLexerMode:
+				return l.valueString()
+			}
 		}
 	}
 }
 
-func (l *Lexer) string() *token.Token {
-	var result strings.Builder
+func (l *Lexer) valueString() *token.Token {
+	l.skipToken()
+
 	for {
 		char, ok := l.peekCharOk()
 		if !ok {
-			return l.tokenWithValue(token.STRING, result.String())
+			return l.tokenWithConsumedValue(token.STRING)
 		}
 		switch char {
 		case '\r':
-			return l.tokenWithValue(token.STRING, result.String())
+			return l.tokenWithConsumedValue(token.STRING)
 		}
 
-		result.WriteRune(char)
+		l.advanceChar()
+	}
+}
+
+func (l *Lexer) nameString() *token.Token {
+	for {
+		char, ok := l.peekCharOk()
+		if !ok {
+			return l.tokenWithConsumedValue(token.STRING)
+		}
+		switch char {
+		case ':':
+			return l.tokenWithConsumedValue(token.STRING)
+		}
+
 		l.advanceChar()
 	}
 }

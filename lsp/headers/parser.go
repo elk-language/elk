@@ -27,45 +27,48 @@ const (
 
 // Holds the current state of the header parsing process.
 type Parser struct {
-	source    []byte       // Headers source
-	lexer     *Lexer       // lexer which outputs a stream of tokens
-	lookahead *token.Token // next token used for predicting productions
-	errors    []string
-	headerMap *Headers
-	mode      parserMode
+	tokenProvider TokenProvider
+	lookahead     *token.Token // next token used for predicting productions
+	errors        []string
+	headerMap     *Headers
+	mode          parserMode
 }
 
 // Instantiate a new header parser.
-func NewParser(source []byte) *Parser {
+func NewParser(tokenProvider TokenProvider) *Parser {
 	return &Parser{
-		source:    source,
-		headerMap: ds.NewOrderedMap[string, string](),
+		tokenProvider: tokenProvider,
+		headerMap:     ds.NewOrderedMap[string, string](),
+	}
+}
+func NewParserWithSource(source []byte) *Parser {
+	return &Parser{
+		tokenProvider: NewLexerTokenProvider(NewLexer(source)),
+		headerMap:     ds.NewOrderedMap[string, string](),
 	}
 }
 
-// Parse the given source code and return an Abstract Syntax Tree.
-// Main entry point to the parser.
-func Parse(source []byte) (*Headers, int, error) {
-	return NewParser(source).Parse()
+// Parse using the given token provider
+func Parse(tokenProvider TokenProvider) (*Headers, error) {
+	return NewParser(tokenProvider).Parse()
+}
+
+// Parse the given source code.
+func ParseWithSource(source []byte) (*Headers, error) {
+	return NewParserWithSource(source).Parse()
 }
 
 // Start the parsing process from the top.
-func (p *Parser) Parse() (*Headers, int, error) {
-	p.reset()
+func (p *Parser) Parse() (*Headers, error) {
+	p.mode = normalParserMode
 
 	p.advance() // populate lookahead
 	p.headers()
 
 	if p.mode == errorParserMode {
-		return nil, 0, Error(p.errors)
+		return nil, Error(p.errors)
 	}
-	return p.headerMap, p.lexer.cursor, nil
-}
-
-func (p *Parser) reset() {
-	p.lexer = NewLexer(p.source)
-	p.mode = normalParserMode
-	p.errors = nil
+	return p.headerMap, nil
 }
 
 // Adds an error with a custom message.
@@ -112,7 +115,7 @@ func (p *Parser) advance() *token.Token {
 		p.errorToken(previous)
 	}
 
-	p.lookahead = p.lexer.Next()
+	p.lookahead = p.tokenProvider.Next()
 	return previous
 }
 
@@ -144,6 +147,11 @@ func (p *Parser) header() {
 	}
 
 	value, ok := p.consume(token.STRING)
+	if !ok {
+		return
+	}
+
+	_, ok = p.consume(token.NEWLINE)
 	if !ok {
 		return
 	}

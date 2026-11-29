@@ -1,10 +1,12 @@
 package lsp
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"strconv"
@@ -29,6 +31,7 @@ func Start() {
 	if err != nil {
 		panic(fmt.Sprintf("LSP open log file error: %s", err))
 	}
+	defer logfile.Close()
 
 	lsp := new(
 		slog.New(slog.NewTextHandler(logfile, &slog.HandlerOptions{})),
@@ -38,7 +41,80 @@ func Start() {
 }
 
 func (l *lsp) run() {
+	l.serve(bufio.NewReader(os.Stdin))
+}
 
+// serve reads framed LSP messages until the client closes the stream.
+func (l *lsp) serve(in *bufio.Reader) {
+	for {
+		msg, err := readMessage(in)
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return
+			}
+			l.logger.Error("failed to read LSP message", "err", err)
+			return
+		}
+
+		method, content, err := decodeMessageBase(msg)
+		if err != nil {
+			l.logger.Error("failed to decode LSP message", "err", err)
+			continue
+		}
+
+		l.logger.Info("received LSP message", "method", method, "bytes", len(content))
+
+		switch method {
+		case "":
+		}
+	}
+}
+
+func readMessage(in *bufio.Reader) ([]byte, error) {
+	messageBuff := make([]byte, 0, 20)
+	tmpBuf := make([]byte, 10)
+	var headerMap *headers.Headers
+
+headerLoop:
+	for {
+		bytesRead, err := in.Read(tmpBuf)
+		if err != nil {
+			return nil, err
+		}
+
+		messageBuff = append(messageBuff, tmpBuf[:bytesRead]...)
+		lexer := headers.NewLexer(messageBuff)
+		tokens := lexer.Lex()
+		if lexer.ReachedEnd() {
+			headerMap, err = headers.Parse(headers.NewSliceTokenProvider(tokens))
+			if err != nil {
+				return nil, err
+			}
+			messageBuff = messageBuff[lexer.Cursor():]
+			break headerLoop
+		}
+	}
+
+	strLength, ok := headerMap.GetOk("Content-Length")
+	if !ok {
+		return nil, errors.New("missing Content-Length header")
+	}
+
+	length, err := strconv.Atoi(strLength)
+	if err != nil {
+		return nil, err
+	}
+
+	tmpBuf = make([]byte, length-len(messageBuff))
+	_, err = io.ReadFull(in, tmpBuf)
+	if err != nil {
+		return nil, err
+	}
+
+	contentBuf := make([]byte, 0, length)
+	contentBuf = append(contentBuf, messageBuff...)
+	contentBuf = append(contentBuf, tmpBuf...)
+	return contentBuf, nil
 }
 
 const contentType = "application/vscode-jsonrpc; charset=utf-8"
@@ -63,26 +139,9 @@ func encodeMessage(msg types.Type) []byte {
 	return buf.Bytes()
 }
 
-func decodeMessageBase(msg []byte) (string, []byte, error) {
-	headerMap, contentStart, err := headers.Parse(msg)
-	if err != nil {
-		return "", nil, fmt.Errorf("header decoding error: %w", err)
-	}
-
-	strContentLength, ok := headerMap.GetOk("Content-Length")
-	if !ok {
-		return "", nil, errors.New("missing Content-Length header")
-	}
-
-	contentLength, err := strconv.Atoi(strContentLength)
-	if err != nil {
-		return "", nil, fmt.Errorf("invalid content length: %w", err)
-	}
-
-	content := msg[contentStart : contentStart+contentLength]
-
+func decodeMessageBase(content []byte) (string, []byte, error) {
 	var message types.MessageWithMethod
-	err = json.Unmarshal(content, &message)
+	err := json.Unmarshal(content, &message)
 	if err != nil {
 		return "", nil, fmt.Errorf("message content decoding error: %w", err)
 	}
