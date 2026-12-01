@@ -57,7 +57,6 @@ type WorkDoneProgressParams struct {
 
 type DocumentUri string
 type URI = string
-type TraceValue string
 type LSPAny = any
 
 type WorkspaceFolder struct {
