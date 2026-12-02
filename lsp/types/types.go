@@ -57,7 +57,18 @@ type WorkDoneProgressParams struct {
 
 type DocumentUri string
 type URI = string
+
+/**
+ * The LSP any type.
+ *
+ * @since 3.17.0
+ */
 type LSPAny = any
+
+/**
+ * Defines an unsigned integer number in the range of 0 to 2^31 - 1.
+ */
+type UInteger int
 
 type WorkspaceFolder struct {
 	/**
