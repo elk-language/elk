@@ -108,6 +108,11 @@ type InitializeRequest struct {
 	Params InitializeParams `json:"params"`
 }
 
+type InitializeResponse struct {
+	ResponseMessage
+	Result InitializeParams `json:"result"`
+}
+
 type ClientCapabilities struct {
 	/**
 	 * Workspace specific client capabilities.

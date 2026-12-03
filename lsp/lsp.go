@@ -17,7 +17,24 @@ import (
 )
 
 type lsp struct {
-	logger *slog.Logger
+	logger                                        *slog.Logger
+	workDoneProgressSupported                     bool
+	showDocumentSupported                         bool
+	additionalPropertiesSupported                 bool
+	workspaceApplyEditSupported                   bool
+	snippetTextEditSupported                      bool
+	documentChangesSupported                      bool
+	didChangeWatchedFilesRelativePatternSupported bool
+	workspaceConfigurationSupported               bool
+	semanticTokensRefreshSupported                bool
+	codeLensRefreshSupported                      bool
+	inlayHintsRefreshSupported                    bool
+	diagnosticsRefreshSupported                   bool
+	foldingRangeRefreshSupported                  bool
+	completionSnippetsSupported                   bool
+	completionCommitCharactersSupported           bool
+	completionTagsSupported                       bool
+	completionPreselectSupported                  bool
 }
 
 func new(logger *slog.Logger) *lsp {
@@ -65,7 +82,8 @@ func (l *lsp) serve(in *bufio.Reader) {
 		l.logger.Info("received LSP message", "method", method, "bytes", len(content))
 
 		switch method {
-		case "":
+		case "initialize":
+			l.handleInitializeRequest(content)
 		}
 	}
 }
