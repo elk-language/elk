@@ -33,8 +33,15 @@ type lsp struct {
 	foldingRangeRefreshSupported                  bool
 	completionSnippetsSupported                   bool
 	completionCommitCharactersSupported           bool
-	completionTagsSupported                       bool
 	completionPreselectSupported                  bool
+	completionTagsSupported                       bool
+	completionInsertReplaceSupported              bool
+	completionLabelDetailsSupported               bool
+	signatureHelpActiveParameterSupported         bool
+	signatureHelpNoActiveParameterSupported       bool
+	documentSymbolHierarchySupported              bool
+	codeActionLiteralSupported                    bool
+	publishDiagnosticsRelatedInformationSupported bool
 }
 
 func new(logger *slog.Logger) *lsp {

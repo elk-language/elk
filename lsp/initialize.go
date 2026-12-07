@@ -75,12 +75,43 @@ func (l *lsp) handleInitializeRequest(content []byte) error {
 					if completionItem.CommitCharactersSupport != nil {
 						l.completionCommitCharactersSupported = *completionItem.CommitCharactersSupport
 					}
-					if completionItem.TagSupport != nil {
-						l.completionTagsSupported = true
-					}
 					if completionItem.PreselectSupport != nil {
 						l.completionPreselectSupported = *completionItem.PreselectSupport
 					}
+					if completionItem.TagSupport != nil {
+						l.completionTagsSupported = true
+					}
+					if completionItem.InsertReplaceSupport != nil {
+						l.completionInsertReplaceSupported = *completionItem.InsertReplaceSupport
+					}
+					if completionItem.LabelDetailsSupport != nil {
+						l.completionLabelDetailsSupported = *completionItem.LabelDetailsSupport
+					}
+				}
+			}
+			if signatureHelp := text.SignatureHelp; signatureHelp != nil {
+				if signatureInfo := signatureHelp.SignatureInformation; signatureInfo != nil {
+					if signatureInfo.ActiveParameterSupport != nil {
+						l.signatureHelpActiveParameterSupported = *signatureInfo.ActiveParameterSupport
+					}
+					if signatureInfo.NoActiveParameterSupport != nil {
+						l.signatureHelpNoActiveParameterSupported = *signatureInfo.NoActiveParameterSupport
+					}
+				}
+			}
+			if docSymbol := text.DocumentSymbol; docSymbol != nil {
+				if hierarchySupport := docSymbol.HierarchicalDocumentSymbolSupport; hierarchySupport != nil {
+					l.documentSymbolHierarchySupported = *hierarchySupport
+				}
+			}
+			if codeAction := text.CodeAction; codeAction != nil {
+				if codeActionLiteralSupport := codeAction.CodeActionLiteralSupport; codeActionLiteralSupport != nil {
+					l.codeActionLiteralSupported = true
+				}
+			}
+			if publishDiagnostics := text.PublishDiagnostics; publishDiagnostics != nil {
+				if relatedInformationSupport := publishDiagnostics.RelatedInformation; relatedInformationSupport != nil {
+					l.relatedInformationSupported = *relatedInformationSupport
 				}
 			}
 		}
