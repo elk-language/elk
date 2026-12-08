@@ -828,7 +828,6 @@ type TextDocumentClientCapabilities struct {
 	 */
 	PublishDiagnostics *PublishDiagnosticsClientCapabilities `json:"publishDiagnostics,omitempty"`
 
-	// TODO: CONTINUE
 	/**
 	 * Capabilities specific to the `textDocument/foldingRange` request.
 	 *

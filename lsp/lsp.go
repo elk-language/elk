@@ -42,11 +42,15 @@ type lsp struct {
 	documentSymbolHierarchySupported              bool
 	codeActionLiteralSupported                    bool
 	publishDiagnosticsRelatedInformationSupported bool
+	semanticTokensAugmentSyntaxTokens             bool
+	diagnosticsRelatedInformationSupported        bool
+	diagnosticsMarkupMessageSupported             bool
 }
 
 func new(logger *slog.Logger) *lsp {
 	return &lsp{
-		logger: logger,
+		logger:                            logger,
+		semanticTokensAugmentSyntaxTokens: true,
 	}
 }
 
