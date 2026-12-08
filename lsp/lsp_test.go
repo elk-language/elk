@@ -15,13 +15,15 @@ import (
 func TestServeReadsMessages(t *testing.T) {
 	first := []byte(`{"jsonrpc":"2.0","method":"initialized"}`)
 	second := []byte(`{"jsonrpc":"2.0","id":"1","method":"initialize"}`)
-	var stream bytes.Buffer
-	stream.Write(frame(first))
-	stream.Write(frame(second))
+	var input bytes.Buffer
+	input.Write(frame(first))
+	input.Write(frame(second))
+
+	var output bytes.Buffer
 
 	var logs bytes.Buffer
 	server := new(slog.New(slog.NewTextHandler(&logs, nil)))
-	server.serve(bufio.NewReader(&stream))
+	server.serve(bufio.NewReader(&input), bufio.NewWriter(&output))
 
 	text := logs.String()
 	for _, method := range []string{"initialized", "initialize"} {

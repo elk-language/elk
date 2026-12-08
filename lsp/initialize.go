@@ -1,12 +1,13 @@
 package lsp
 
 import (
+	"bufio"
 	"encoding/json/v2"
 
 	"github.com/elk-language/elk/lsp/types"
 )
 
-func (l *lsp) handleInitializeRequest(content []byte) error {
+func (l *lsp) handleInitializeRequest(content []byte, out *bufio.Writer) error {
 	var request types.InitializeRequest
 	err := json.Unmarshal(content, &request)
 	if err != nil {
@@ -134,4 +135,8 @@ func (l *lsp) handleInitializeRequest(content []byte) error {
 	}
 
 	return nil
+}
+
+func (l *lsp) buildInitializeResponse() {
+
 }

@@ -224,3 +224,558 @@ type WorkspaceFolder struct {
 	 */
 	Name string `json:"name"`
 }
+
+/**
+ * A type indicating how positions are encoded,
+ * specifically what column offsets mean.
+ *
+ * @since 3.17.0
+ */
+type PositionEncodingKind string
+
+/**
+* A set of predefined position encoding kinds.
+*
+* @since 3.17.0
+ */
+var PositionEncodingKindEnum = struct {
+	/**
+	* Character offsets count UTF-8 code units (i.e. bytes).
+	 */
+	UTF8 PositionEncodingKind
+
+	/**
+	* Character offsets count UTF-16 code units.
+	*
+	* This is the default and must always be supported
+	* by servers.
+	 */
+	UTF16 PositionEncodingKind
+
+	/**
+	* Character offsets count UTF-32 code units.
+	*
+	* Implementation note: these are the same as Unicode code points,
+	* so this `PositionEncodingKind` may also be used for an
+	* encoding-agnostic representation of character offsets.
+	 */
+	UTF32 PositionEncodingKind
+}{
+	UTF8:  "utf-8",
+	UTF16: "utf-16",
+	UTF32: "utf-32",
+}
+
+type TraceValue string
+
+var TraceValueEnum = struct {
+	Off      TraceValue
+	Messages TraceValue
+	Verbose  TraceValue
+}{
+	Off:      "off",
+	Messages: "messages",
+	Verbose:  "verbose",
+}
+
+/**
+ * The kind of resource operations supported by the client.
+ */
+type ResourceOperationKind string
+
+var ResourceOperationKindEnum = struct {
+	/**
+	* Supports creating new files and folders.
+	 */
+	Create ResourceOperationKind
+
+	/**
+	* Supports renaming existing files and folders.
+	 */
+	Rename ResourceOperationKind
+
+	/**
+	* Supports deleting existing files and folders.
+	 */
+	Delete ResourceOperationKind
+}{
+	Create: "create",
+	Rename: "rename",
+	Delete: "delete",
+}
+
+type FailureHandlingKind string
+
+var FailureHandlingKindEnum = struct {
+	/**
+	* Applying the workspace change is simply aborted if one of the changes
+	* provided fails. All operations executed before the failing operation
+	* stay executed.
+	 */
+	Abort FailureHandlingKind
+
+	/**
+	* All operations are executed transactionally. That means they either all
+	* succeed or no changes at all are applied to the workspace.
+	 */
+	Transactional FailureHandlingKind
+
+	/**
+	* If the workspace edit contains only textual file changes they are
+	* executed transactionally. If resource changes (create, rename or delete
+	* file) are part of the change the failure handling strategy is abort.
+	 */
+	TextOnlyTransactional FailureHandlingKind
+
+	/**
+	* The client tries to undo the operations already executed. But there is no
+	* guarantee that this is succeeding.
+	 */
+	Undo FailureHandlingKind
+}{
+	Abort:                 "abort",
+	Transactional:         "transactional",
+	TextOnlyTransactional: "textOnlyTransactional",
+	Undo:                  "undo",
+}
+
+/**
+ * A symbol kind.
+ */
+type SymbolKind int
+
+var SymbolKindEnum = struct {
+	File          SymbolKind
+	Module        SymbolKind
+	Namespace     SymbolKind
+	Package       SymbolKind
+	Class         SymbolKind
+	Method        SymbolKind
+	Property      SymbolKind
+	Field         SymbolKind
+	Constructor   SymbolKind
+	Enum          SymbolKind
+	Interface     SymbolKind
+	Function      SymbolKind
+	Variable      SymbolKind
+	Constant      SymbolKind
+	String        SymbolKind
+	Number        SymbolKind
+	Boolean       SymbolKind
+	Array         SymbolKind
+	Object        SymbolKind
+	Key           SymbolKind
+	Null          SymbolKind
+	EnumMember    SymbolKind
+	Struct        SymbolKind
+	Event         SymbolKind
+	Operator      SymbolKind
+	TypeParameter SymbolKind
+}{
+	File:          1,
+	Module:        2,
+	Namespace:     3,
+	Package:       4,
+	Class:         5,
+	Method:        6,
+	Property:      7,
+	Field:         8,
+	Constructor:   9,
+	Enum:          10,
+	Interface:     11,
+	Function:      12,
+	Variable:      13,
+	Constant:      14,
+	String:        15,
+	Number:        16,
+	Boolean:       17,
+	Array:         18,
+	Object:        19,
+	Key:           20,
+	Null:          21,
+	EnumMember:    22,
+	Struct:        23,
+	Event:         24,
+	Operator:      25,
+	TypeParameter: 26,
+}
+
+/**
+ * Symbol tags are extra annotations that tweak the rendering of a symbol.
+ *
+ * @since 3.16
+ */
+type SymbolTag int
+
+var SymbolTagEnum = struct {
+	/**
+	* Render a symbol as obsolete, usually using a strike-out.
+	 */
+	Deprecated SymbolTag
+}{
+	Deprecated: 1,
+}
+
+/**
+ * How whitespace and indentation is handled during completion
+ * item insertion.
+ *
+ * @since 3.16.0
+ */
+type InsertTextMode int
+
+var InsertTextModeEnum = struct {
+	/**
+	* The insertion or replace strings are taken as-is. If the
+	* value is multiline, the lines below the cursor will be
+	* inserted using the indentation defined in the string value.
+	* The client will not apply any kind of adjustments to the
+	* string.
+	 */
+	AsIs InsertTextMode
+
+	/**
+	* The editor adjusts leading whitespace of new lines so that
+	* they match the indentation up to the cursor of the line for
+	* which the item is accepted.
+	*
+	* Consider a line like this: <2tabs><cursor><3tabs>foo. Accepting a
+	* multi line completion item is indented using 2 tabs and all
+	* following lines inserted will be indented using 2 tabs as well.
+	 */
+	AdjustIndentation InsertTextMode
+}{
+	AsIs:              1,
+	AdjustIndentation: 2,
+}
+
+/**
+ * Describes the content type that a client supports in various
+ * result literals like `Hover`, `ParameterInfo` or `CompletionItem`.
+ *
+ * Please note that `MarkupKinds` must not start with a `$`. These kinds
+ * are reserved for internal usage.
+ */
+type MarkupKind string
+
+var MarkupKindEnum = struct {
+	/**
+	* Plain text is supported as a content format.
+	 */
+	PlainText MarkupKind
+
+	/**
+	* Markdown is supported as a content format.
+	 */
+	Markdown MarkupKind
+}{
+	PlainText: "plaintext",
+	Markdown:  "markdown",
+}
+
+/**
+* Completion item tags are extra annotations that tweak the rendering of a
+* completion item.
+*
+* @since 3.15.0
+ */
+type CompletionItemTag int
+
+var CompletionItemTagEnum = struct {
+	/**
+	* Render a completion as obsolete, usually using a strike-out.
+	 */
+	Deprecated CompletionItemTag
+}{
+	Deprecated: 1,
+}
+
+/**
+ * The kind of a completion entry.
+ */
+type CompletionItemKind int
+
+var CompletionItemKindEnum = struct {
+	Text          CompletionItemKind
+	Method        CompletionItemKind
+	Function      CompletionItemKind
+	Constructor   CompletionItemKind
+	Field         CompletionItemKind
+	Variable      CompletionItemKind
+	Class         CompletionItemKind
+	Interface     CompletionItemKind
+	Module        CompletionItemKind
+	Property      CompletionItemKind
+	Unit          CompletionItemKind
+	Value         CompletionItemKind
+	Enum          CompletionItemKind
+	Keyword       CompletionItemKind
+	Snippet       CompletionItemKind
+	Color         CompletionItemKind
+	File          CompletionItemKind
+	Reference     CompletionItemKind
+	Folder        CompletionItemKind
+	EnumMember    CompletionItemKind
+	Constant      CompletionItemKind
+	Struct        CompletionItemKind
+	Event         CompletionItemKind
+	Operator      CompletionItemKind
+	TypeParameter CompletionItemKind
+}{
+	Text:          1,
+	Method:        2,
+	Function:      3,
+	Constructor:   4,
+	Field:         5,
+	Variable:      6,
+	Class:         7,
+	Interface:     8,
+	Module:        9,
+	Property:      10,
+	Unit:          11,
+	Value:         12,
+	Enum:          13,
+	Keyword:       14,
+	Snippet:       15,
+	Color:         16,
+	File:          17,
+	Reference:     18,
+	Folder:        19,
+	EnumMember:    20,
+	Constant:      21,
+	Struct:        22,
+	Event:         23,
+	Operator:      24,
+	TypeParameter: 25,
+}
+
+/**
+ * The kind of a code action.
+ *
+ * Kinds are a hierarchical list of identifiers separated by `.`,
+ * e.g. `"refactor.extract.function"`.
+ *
+ * The set of kinds is open and the client needs to announce
+ * the kinds it supports to the server during initialization.
+ */
+type CodeActionKind string
+
+/**
+* A set of predefined code action kinds.
+ */
+var CodeActionKindEnum = struct {
+	/**
+	* Empty kind.
+	 */
+	Empty CodeActionKind
+
+	/**
+	* Base kind for quickfix actions: 'quickfix'.
+	 */
+	QuickFix CodeActionKind
+
+	/**
+	* Base kind for refactoring actions: 'refactor'.
+	 */
+	Refactor CodeActionKind
+
+	/**
+	* Base kind for refactoring extraction actions: 'refactor.extract'.
+	*
+	* Example extract actions:
+	*
+	* - Extract method
+	* - Extract function
+	* - Extract variable
+	* - Extract interface from class
+	* - ...
+	 */
+	RefactorExtract CodeActionKind
+
+	/**
+	* Base kind for refactoring inline actions: 'refactor.inline'.
+	*
+	* Example inline actions:
+	*
+	* - Inline function
+	* - Inline variable
+	* - Inline constant
+	* - ...
+	 */
+	RefactorInline CodeActionKind
+
+	/**
+	* Base kind for refactoring move actions: 'refactor.move'
+	*
+	* Example move actions:
+	*
+	* - Move a function to a new file
+	* - Move a property between classes
+	* - Move method to base class
+	* - ...
+	*
+	* @since 3.18.0
+	 */
+	RefactorMove CodeActionKind
+
+	/**
+	* Base kind for refactoring rewrite actions: 'refactor.rewrite'.
+	*
+	* Example rewrite actions:
+	*
+	* - Convert JavaScript function to class
+	* - Add or remove parameter
+	* - Encapsulate field
+	* - Make method static
+	* - ...
+	 */
+	RefactorRewrite CodeActionKind
+
+	/**
+	* Base kind for source actions: `source`.
+	*
+	* Source code actions apply to the entire file.
+	 */
+	Source CodeActionKind
+
+	/**
+	* Base kind for an organize imports source action:
+	* `source.organizeImports`.
+	 */
+	SourceOrganizeImports CodeActionKind
+
+	/**
+	* Base kind for a 'fix all' source action: `source.fixAll`.
+	*
+	* 'Fix all' actions automatically fix errors that have a clear fix that
+	* do not require user input. They should not suppress errors or perform
+	* unsafe fixes such as generating new types or classes.
+	*
+	* @since 3.17.0
+	 */
+	SourceFixAll CodeActionKind
+
+	/**
+	* Base kind for all code actions applying to the entire notebook's scope. CodeActionKinds using
+	* this should always begin with `notebook.`
+	*
+	* @since 3.18.0
+	 */
+	Notebook CodeActionKind
+}{
+	Empty:                 "",
+	QuickFix:              "quickfix",
+	Refactor:              "refactor",
+	RefactorExtract:       "refactor.extract",
+	RefactorInline:        "refactor.inline",
+	RefactorMove:          "refactor.move",
+	RefactorRewrite:       "refactor.rewrite",
+	Source:                "source",
+	SourceOrganizeImports: "source.organizeImports",
+	SourceFixAll:          "source.fixAll",
+	Notebook:              "notebook",
+}
+
+/**
+ * Code action tags are extra annotations that tweak the behavior of a code action.
+ *
+ * @since 3.18.0
+ */
+type CodeActionTag int
+
+var CodeActionTagEnum = struct {
+	/**
+	* Marks the code action as LLM-generated.
+	 */
+	LLMGenerated CodeActionTag
+}{
+	LLMGenerated: 1,
+}
+
+type PrepareSupportDefaultBehavior int
+
+var PrepareSupportDefaultBehaviorEnum = struct {
+	/**
+	 * The client's default behavior is to select the identifier
+	 * according to the language's syntax rule.
+	 */
+	Identifier PrepareSupportDefaultBehavior
+}{
+	Identifier: 1,
+}
+
+/**
+ * The diagnostic tags.
+ *
+ * @since 3.15.0
+ */
+type DiagnosticTag int
+
+var DiagnosticTagEnum = struct {
+	/**
+	* Unused or unnecessary code.
+	*
+	* Clients are allowed to render diagnostics with this tag faded out
+	* instead of having an error squiggle.
+	 */
+	Unnecessary DiagnosticTag
+
+	/**
+	* Deprecated or obsolete code.
+	*
+	* Clients are allowed to render diagnostics with this tag strike through.
+	 */
+	Deprecated DiagnosticTag
+}{
+	Unnecessary: 1,
+	Deprecated:  2,
+}
+
+/**
+ * A set of predefined range kinds.
+ *
+ * The type is a string since the value set is extensible
+ */
+type FoldingRangeKind string
+
+var FoldingRangeKindEnum = struct {
+	/**
+	* Folding range for a comment
+	 */
+	Comment FoldingRangeKind
+
+	/**
+	* Folding range for imports or includes
+	 */
+	Imports FoldingRangeKind
+
+	/**
+	* Folding range for a region (e.g. `#region`)
+	 */
+	Region FoldingRangeKind
+}{
+	Comment: "comment",
+	Imports: "imports",
+	Region:  "region",
+}
+
+type TokenFormat string
+
+var TokenFormatEnum = struct {
+	Relative TokenFormat
+}{
+	Relative: "relative",
+}
+
+/**
+ * Regular Expression Engines
+ *
+ * @since 3.18.0
+ */
+type RegularExpressionEngineKind string
+
+var RegularExpressionEngineKindEnum = struct {
+	ES2020 RegularExpressionEngineKind
+}{
+	ES2020: "ES2020",
+}

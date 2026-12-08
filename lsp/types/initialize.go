@@ -1,17 +1,5 @@
 package types
 
-type TraceValue string
-
-var TraceValueEnum = struct {
-	Off      TraceValue
-	Messages TraceValue
-	Verbose  TraceValue
-}{
-	Off:      "off",
-	Messages: "messages",
-	Verbose:  "verbose",
-}
-
 type InitializeParams struct {
 	WorkDoneProgressParams
 
@@ -106,11 +94,6 @@ type ClientInfo struct {
 type InitializeRequest struct {
 	RequestMessage
 	Params InitializeParams `json:"params"`
-}
-
-type InitializeResponse struct {
-	ResponseMessage
-	Result InitializeParams `json:"result"`
 }
 
 type ClientCapabilities struct {
@@ -314,67 +297,6 @@ type WorkspaceEditClientCapabilities struct {
 	SnippetEditSupport *bool `json:"snippetEditSupport,omitempty"`
 }
 
-/**
- * The kind of resource operations supported by the client.
- */
-type ResourceOperationKind string
-
-var ResourceOperationKindEnum = struct {
-	/**
-	 * Supports creating new files and folders.
-	 */
-	Create ResourceOperationKind
-
-	/**
-	 * Supports renaming existing files and folders.
-	 */
-	Rename ResourceOperationKind
-
-	/**
-	 * Supports deleting existing files and folders.
-	 */
-	Delete ResourceOperationKind
-}{
-	Create: "create",
-	Rename: "rename",
-	Delete: "delete",
-}
-
-type FailureHandlingKind string
-
-var FailureHandlingKindEnum = struct {
-	/**
-	 * Applying the workspace change is simply aborted if one of the changes
-	 * provided fails. All operations executed before the failing operation
-	 * stay executed.
-	 */
-	Abort FailureHandlingKind
-
-	/**
-	 * All operations are executed transactionally. That means they either all
-	 * succeed or no changes at all are applied to the workspace.
-	 */
-	Transactional FailureHandlingKind
-
-	/**
-	 * If the workspace edit contains only textual file changes they are
-	 * executed transactionally. If resource changes (create, rename or delete
-	 * file) are part of the change the failure handling strategy is abort.
-	 */
-	TextOnlyTransactional FailureHandlingKind
-
-	/**
-	 * The client tries to undo the operations already executed. But there is no
-	 * guarantee that this is succeeding.
-	 */
-	Undo FailureHandlingKind
-}{
-	Abort:                 "abort",
-	Transactional:         "transactional",
-	TextOnlyTransactional: "textOnlyTransactional",
-	Undo:                  "undo",
-}
-
 type ChangeAnnotationsSupportOptions struct {
 	/**
 	 * Whether the client groups edits with equal labels into tree nodes,
@@ -440,67 +362,6 @@ type WorkspaceSymbolClientCapabilities struct {
 	ResolveSupport *ClientSymbolResolveOptions `json:"resolveSupport,omitempty"`
 }
 
-/**
- * A symbol kind.
- */
-type SymbolKind int
-
-var SymbolKindEnum = struct {
-	File          SymbolKind
-	Module        SymbolKind
-	Namespace     SymbolKind
-	Package       SymbolKind
-	Class         SymbolKind
-	Method        SymbolKind
-	Property      SymbolKind
-	Field         SymbolKind
-	Constructor   SymbolKind
-	Enum          SymbolKind
-	Interface     SymbolKind
-	Function      SymbolKind
-	Variable      SymbolKind
-	Constant      SymbolKind
-	String        SymbolKind
-	Number        SymbolKind
-	Boolean       SymbolKind
-	Array         SymbolKind
-	Object        SymbolKind
-	Key           SymbolKind
-	Null          SymbolKind
-	EnumMember    SymbolKind
-	Struct        SymbolKind
-	Event         SymbolKind
-	Operator      SymbolKind
-	TypeParameter SymbolKind
-}{
-	File:          1,
-	Module:        2,
-	Namespace:     3,
-	Package:       4,
-	Class:         5,
-	Method:        6,
-	Property:      7,
-	Field:         8,
-	Constructor:   9,
-	Enum:          10,
-	Interface:     11,
-	Function:      12,
-	Variable:      13,
-	Constant:      14,
-	String:        15,
-	Number:        16,
-	Boolean:       17,
-	Array:         18,
-	Object:        19,
-	Key:           20,
-	Null:          21,
-	EnumMember:    22,
-	Struct:        23,
-	Event:         24,
-	Operator:      25,
-	TypeParameter: 26,
-}
-
 type ClientSymbolKindOptions struct {
 	/**
 	 * The symbol kind values the client supports. When this
@@ -513,22 +374,6 @@ type ClientSymbolKindOptions struct {
 	 * the initial version of the protocol.
 	 */
 	ValueSet []SymbolKind `json:"valueSet,omitempty"`
-}
-
-/**
- * Symbol tags are extra annotations that tweak the rendering of a symbol.
- *
- * @since 3.16
- */
-type SymbolTag int
-
-var SymbolTagEnum = struct {
-	/**
-	 * Render a symbol as obsolete, usually using a strike-out.
-	 */
-	Deprecated SymbolTag
-}{
-	Deprecated: 1,
 }
 
 type ClientSymbolTagOptions struct {
@@ -979,39 +824,6 @@ type CompletionClientCapabilities struct {
 	CompletionList *CompletionListCapabilities `json:"completionList,omitempty"`
 }
 
-/**
- * How whitespace and indentation is handled during completion
- * item insertion.
- *
- * @since 3.16.0
- */
-type InsertTextMode int
-
-var InsertTextModeEnum = struct {
-	/**
-	 * The insertion or replace strings are taken as-is. If the
-	 * value is multiline, the lines below the cursor will be
-	 * inserted using the indentation defined in the string value.
-	 * The client will not apply any kind of adjustments to the
-	 * string.
-	 */
-	AsIs InsertTextMode
-
-	/**
-	 * The editor adjusts leading whitespace of new lines so that
-	 * they match the indentation up to the cursor of the line for
-	 * which the item is accepted.
-	 *
-	 * Consider a line like this: <2tabs><cursor><3tabs>foo. Accepting a
-	 * multi line completion item is indented using 2 tabs and all
-	 * following lines inserted will be indented using 2 tabs as well.
-	 */
-	AdjustIndentation InsertTextMode
-}{
-	AsIs:              1,
-	AdjustIndentation: 2,
-}
-
 type ClientCompletionItemOptions struct {
 	/**
 	 * Client supports snippets as insert text.
@@ -1089,47 +901,6 @@ type ClientCompletionItemOptions struct {
 	LabelDetailsSupport *bool `json:"labelDetailsSupport,omitempty"`
 }
 
-/**
- * Describes the content type that a client supports in various
- * result literals like `Hover`, `ParameterInfo` or `CompletionItem`.
- *
- * Please note that `MarkupKinds` must not start with a `$`. These kinds
- * are reserved for internal usage.
- */
-type MarkupKind string
-
-var MarkupKindEnum = struct {
-	/**
-	 * Plain text is supported as a content format.
-	 */
-	PlainText MarkupKind
-
-	/**
-	 * Markdown is supported as a content format.
-	 */
-	Markdown MarkupKind
-}{
-	PlainText: "plaintext",
-	Markdown:  "markdown",
-}
-
-/**
- * Completion item tags are extra annotations that tweak the rendering of a
- * completion item.
- *
- * @since 3.15.0
- */
-type CompletionItemTag int
-
-var CompletionItemTagEnum = struct {
-	/**
-	 * Render a completion as obsolete, usually using a strike-out.
-	 */
-	Deprecated CompletionItemTag
-}{
-	Deprecated: 1,
-}
-
 type CompletionItemTagOptions struct {
 	/**
 	 * The tags supported by the client.
@@ -1146,65 +917,6 @@ type ClientCompletionItemResolveOptions struct {
 
 type ClientCompletionItemInsertTextModeOptions struct {
 	ValueSet []InsertTextMode `json:"valueSet"`
-}
-
-/**
- * The kind of a completion entry.
- */
-type CompletionItemKind int
-
-var CompletionItemKindEnum = struct {
-	Text          CompletionItemKind
-	Method        CompletionItemKind
-	Function      CompletionItemKind
-	Constructor   CompletionItemKind
-	Field         CompletionItemKind
-	Variable      CompletionItemKind
-	Class         CompletionItemKind
-	Interface     CompletionItemKind
-	Module        CompletionItemKind
-	Property      CompletionItemKind
-	Unit          CompletionItemKind
-	Value         CompletionItemKind
-	Enum          CompletionItemKind
-	Keyword       CompletionItemKind
-	Snippet       CompletionItemKind
-	Color         CompletionItemKind
-	File          CompletionItemKind
-	Reference     CompletionItemKind
-	Folder        CompletionItemKind
-	EnumMember    CompletionItemKind
-	Constant      CompletionItemKind
-	Struct        CompletionItemKind
-	Event         CompletionItemKind
-	Operator      CompletionItemKind
-	TypeParameter CompletionItemKind
-}{
-	Text:          1,
-	Method:        2,
-	Function:      3,
-	Constructor:   4,
-	Field:         5,
-	Variable:      6,
-	Class:         7,
-	Interface:     8,
-	Module:        9,
-	Property:      10,
-	Unit:          11,
-	Value:         12,
-	Enum:          13,
-	Keyword:       14,
-	Snippet:       15,
-	Color:         16,
-	File:          17,
-	Reference:     18,
-	Folder:        19,
-	EnumMember:    20,
-	Constant:      21,
-	Struct:        22,
-	Event:         23,
-	Operator:      24,
-	TypeParameter: 25,
 }
 
 type ClientCompletionItemOptionsKind struct {
@@ -1522,133 +1234,6 @@ type ClientCodeActionLiteralOptions struct {
 	CodeActionKind ClientCodeActionKindOptions `json:"codeActionKind"`
 }
 
-/**
- * The kind of a code action.
- *
- * Kinds are a hierarchical list of identifiers separated by `.`,
- * e.g. `"refactor.extract.function"`.
- *
- * The set of kinds is open and the client needs to announce
- * the kinds it supports to the server during initialization.
- */
-type CodeActionKind string
-
-/**
- * A set of predefined code action kinds.
- */
-var CodeActionKindEnum = struct {
-	/**
-	 * Empty kind.
-	 */
-	Empty CodeActionKind
-
-	/**
-	 * Base kind for quickfix actions: 'quickfix'.
-	 */
-	QuickFix CodeActionKind
-
-	/**
-	 * Base kind for refactoring actions: 'refactor'.
-	 */
-	Refactor CodeActionKind
-
-	/**
-	 * Base kind for refactoring extraction actions: 'refactor.extract'.
-	 *
-	 * Example extract actions:
-	 *
-	 * - Extract method
-	 * - Extract function
-	 * - Extract variable
-	 * - Extract interface from class
-	 * - ...
-	 */
-	RefactorExtract CodeActionKind
-
-	/**
-	 * Base kind for refactoring inline actions: 'refactor.inline'.
-	 *
-	 * Example inline actions:
-	 *
-	 * - Inline function
-	 * - Inline variable
-	 * - Inline constant
-	 * - ...
-	 */
-	RefactorInline CodeActionKind
-
-	/**
-	 * Base kind for refactoring move actions: 'refactor.move'
-	 *
-	 * Example move actions:
-	 *
-	 * - Move a function to a new file
-	 * - Move a property between classes
-	 * - Move method to base class
-	 * - ...
-	 *
-	 * @since 3.18.0
-	 */
-	RefactorMove CodeActionKind
-
-	/**
-	 * Base kind for refactoring rewrite actions: 'refactor.rewrite'.
-	 *
-	 * Example rewrite actions:
-	 *
-	 * - Convert JavaScript function to class
-	 * - Add or remove parameter
-	 * - Encapsulate field
-	 * - Make method static
-	 * - ...
-	 */
-	RefactorRewrite CodeActionKind
-
-	/**
-	 * Base kind for source actions: `source`.
-	 *
-	 * Source code actions apply to the entire file.
-	 */
-	Source CodeActionKind
-
-	/**
-	 * Base kind for an organize imports source action:
-	 * `source.organizeImports`.
-	 */
-	SourceOrganizeImports CodeActionKind
-
-	/**
-	 * Base kind for a 'fix all' source action: `source.fixAll`.
-	 *
-	 * 'Fix all' actions automatically fix errors that have a clear fix that
-	 * do not require user input. They should not suppress errors or perform
-	 * unsafe fixes such as generating new types or classes.
-	 *
-	 * @since 3.17.0
-	 */
-	SourceFixAll CodeActionKind
-
-	/**
-	 * Base kind for all code actions applying to the entire notebook's scope. CodeActionKinds using
-	 * this should always begin with `notebook.`
-	 *
-	 * @since 3.18.0
-	 */
-	Notebook CodeActionKind
-}{
-	Empty:                 "",
-	QuickFix:              "quickfix",
-	Refactor:              "refactor",
-	RefactorExtract:       "refactor.extract",
-	RefactorInline:        "refactor.inline",
-	RefactorMove:          "refactor.move",
-	RefactorRewrite:       "refactor.rewrite",
-	Source:                "source",
-	SourceOrganizeImports: "source.organizeImports",
-	SourceFixAll:          "source.fixAll",
-	Notebook:              "notebook",
-}
-
 type ClientCodeActionKindOptions struct {
 	/**
 	 * The code action kind values the client supports. When this
@@ -1664,22 +1249,6 @@ type ClientCodeActionResolveOptions struct {
 	 * The properties that a client can resolve lazily.
 	 */
 	Properties []string `json:"properties"`
-}
-
-/**
- * Code action tags are extra annotations that tweak the behavior of a code action.
- *
- * @since 3.18.0
- */
-type CodeActionTag int
-
-var CodeActionTagEnum = struct {
-	/**
-	 * Marks the code action as LLM-generated.
-	 */
-	LLMGenerated CodeActionTag
-}{
-	LLMGenerated: 1,
 }
 
 type CodeActionTagOptions struct {
@@ -1800,18 +1369,6 @@ type RenameClientCapabilities struct {
 	HonorsChangeAnnotations *bool `json:"honorsChangeAnnotations,omitempty"`
 }
 
-type PrepareSupportDefaultBehavior int
-
-var PrepareSupportDefaultBehaviorEnum = struct {
-	/**
-	 * The client's default behavior is to select the identifier
-	 * according to the language's syntax rule.
-	 */
-	Identifier PrepareSupportDefaultBehavior
-}{
-	Identifier: 1,
-}
-
 type PublishDiagnosticsClientCapabilities struct {
 	/**
 	 * Whether the clients accepts diagnostics with related information.
@@ -1856,33 +1413,6 @@ type ClientDiagnosticsTagOptions struct {
 	 * The tags supported by the client.
 	 */
 	ValueSet []DiagnosticTag `json:"valueSet"`
-}
-
-/**
- * The diagnostic tags.
- *
- * @since 3.15.0
- */
-type DiagnosticTag int
-
-var DiagnosticTagEnum = struct {
-	/**
-	 * Unused or unnecessary code.
-	 *
-	 * Clients are allowed to render diagnostics with this tag faded out
-	 * instead of having an error squiggle.
-	 */
-	Unnecessary DiagnosticTag
-
-	/**
-	 * Deprecated or obsolete code.
-	 *
-	 * Clients are allowed to render diagnostics with this tag strike through.
-	 */
-	Deprecated DiagnosticTag
-}{
-	Unnecessary: 1,
-	Deprecated:  2,
 }
 
 type FoldingRangeClientCapabilities struct {
@@ -1931,34 +1461,6 @@ type ClientFoldingRangeKindOptions struct {
 	 * to a default value when unknown.
 	 */
 	ValueSet []FoldingRangeKind `json:"valueSet,omitempty"`
-}
-
-/**
- * A set of predefined range kinds.
- *
- * The type is a string since the value set is extensible
- */
-type FoldingRangeKind string
-
-var FoldingRangeKindEnum = struct {
-	/**
-	 * Folding range for a comment
-	 */
-	Comment FoldingRangeKind
-
-	/**
-	 * Folding range for imports or includes
-	 */
-	Imports FoldingRangeKind
-
-	/**
-	 * Folding range for a region (e.g. `#region`)
-	 */
-	Region FoldingRangeKind
-}{
-	Comment: "comment",
-	Imports: "imports",
-	Region:  "region",
 }
 
 type ClientFoldingRangeOptions struct {
@@ -2092,14 +1594,6 @@ type ClientSemanticTokensRequestFullDelta struct {
 	 * the server provides a corresponding handler.
 	 */
 	Delta *bool `json:"delta,omitempty"`
-}
-
-type TokenFormat string
-
-var TokenFormatEnum = struct {
-	Relative TokenFormat
-}{
-	Relative: "relative",
 }
 
 type MonikerClientCapabilities struct {
@@ -2387,19 +1881,6 @@ type StaleRequestSupportOptions struct {
 }
 
 /**
- * Regular Expression Engines
- *
- * @since 3.18.0
- */
-type RegularExpressionEngineKind string
-
-var RegularExpressionEngineKindEnum = struct {
-	ES2020 RegularExpressionEngineKind
-}{
-	ES2020: "ES2020",
-}
-
-/**
  * Client capabilities specific to regular expressions.
  */
 type RegularExpressionsClientCapabilities struct {
@@ -2439,43 +1920,1467 @@ type MarkdownClientCapabilities struct {
 	AllowedTags []string `json:"allowedTags,omitempty"`
 }
 
-/**
- * A type indicating how positions are encoded,
- * specifically what column offsets mean.
- *
- * @since 3.17.0
- */
-type PositionEncodingKind string
+type InitializeResponse struct {
+	ResponseMessage
+	Result InitializeResult `json:"result"`
+}
 
-/**
- * A set of predefined position encoding kinds.
- *
- * @since 3.17.0
- */
-var PositionEncodingKindEnum = struct {
+type InitializeResult struct {
 	/**
-	 * Character offsets count UTF-8 code units (i.e. bytes).
+	 * The capabilities the language server provides.
 	 */
-	UTF8 PositionEncodingKind
+	Capabilities ServerCapabilities `json:"capabilities"`
 
 	/**
-	 * Character offsets count UTF-16 code units.
+	 * Information about the server.
 	 *
-	 * This is the default and must always be supported
-	 * by servers.
+	 * @since 3.15.0
 	 */
-	UTF16 PositionEncodingKind
+	ServerInfo *ServerInfo `json:"serverInfo,omitempty"`
+}
+
+type ServerCapabilities struct {
+	/**
+	 * The position encoding the server picked from the encodings offered
+	 * by the client via the client capability `general.positionEncodings`.
+	 *
+	 * If the client didn't provide any position encodings the only valid
+	 * value that a server can return is 'utf-16'.
+	 *
+	 * If omitted it defaults to 'utf-16'.
+	 *
+	 * @since 3.17.0
+	 */
+	PositionEncoding *PositionEncodingKind `json:"positionEncoding,omitempty"`
 
 	/**
-	 * Character offsets count UTF-32 code units.
+	 * Defines how text documents are synced. Is either a detailed structure
+	 * defining each notification or for backwards compatibility the
+	 * TextDocumentSyncKind number. If omitted it defaults to
+	 * `TextDocumentSyncKind.None`.
 	 *
-	 * Implementation note: these are the same as Unicode code points,
-	 * so this `PositionEncodingKind` may also be used for an
-	 * encoding-agnostic representation of character offsets.
+	 * Union: `TextDocumentSyncOptions | TextDocumentSyncKind`
 	 */
-	UTF32 PositionEncodingKind
+	TextDocumentSync *TextDocumentSyncKind `json:"textDocumentSync,omitempty"`
+
+	/**
+	 * Defines how notebook documents are synced.
+	 *
+	 * @since 3.17.0
+	 *
+	 * Union: `NotebookDocumentSyncOptions | NotebookDocumentSyncRegistrationOptions`
+	 */
+	NotebookDocumentSync LSPAny `json:"notebookDocumentSync,omitempty"`
+
+	/**
+	 * The server provides completion support.
+	 */
+	CompletionProvider *CompletionOptions `json:"completionProvider,omitempty"`
+
+	/**
+	 * The server provides hover support.
+	 *
+	 * Union: `boolean | HoverOptions`
+	 */
+	HoverProvider *bool `json:"hoverProvider,omitempty"`
+
+	/**
+	 * The server provides signature help support.
+	 */
+	SignatureHelpProvider *SignatureHelpOptions `json:"signatureHelpProvider,omitempty"`
+
+	/**
+	 * The server provides go to declaration support.
+	 *
+	 * @since 3.14.0
+	 *
+	 * Union: `boolean | DeclarationOptions | DeclarationRegistrationOptions`
+	 */
+	DeclarationProvider *bool `json:"declarationProvider,omitempty"`
+
+	/**
+	 * The server provides goto definition support.
+	 *
+	 * Union: `boolean | DefinitionOptions`
+	 */
+	DefinitionProvider *bool `json:"definitionProvider,omitempty"`
+
+	/**
+	 * The server provides goto type definition support.
+	 *
+	 * @since 3.6.0
+	 *
+	 * Union: `boolean | TypeDefinitionOptions | TypeDefinitionRegistrationOptions`
+	 */
+	TypeDefinitionProvider *bool `json:"typeDefinitionProvider,omitempty"`
+
+	/**
+	 * The server provides goto implementation support.
+	 *
+	 * @since 3.6.0
+	 *
+	 * Union: `boolean | ImplementationOptions | ImplementationRegistrationOptions`
+	 */
+	ImplementationProvider *bool `json:"implementationProvider,omitempty"`
+
+	/**
+	 * The server provides find references support.
+	 *
+	 * Union: `boolean | ReferenceOptions`
+	 */
+	ReferencesProvider *bool `json:"referencesProvider,omitempty"`
+
+	/**
+	 * The server provides document highlight support.
+	 *
+	 * Union: `boolean | DocumentHighlightOptions`
+	 */
+	DocumentHighlightProvider *bool `json:"documentHighlightProvider,omitempty"`
+
+	/**
+	 * The server provides document symbol support.
+	 *
+	 * Union: `boolean | DocumentSymbolOptions`
+	 */
+	DocumentSymbolProvider *bool `json:"documentSymbolProvider,omitempty"`
+
+	/**
+	 * The server provides code actions. The `CodeActionOptions` return type is
+	 * only valid if the client signals code action literal support via the
+	 * property `textDocument.codeAction.codeActionLiteralSupport`.
+	 *
+	 * Union: `boolean | CodeActionOptions`
+	 */
+	CodeActionProvider *bool `json:"codeActionProvider,omitempty"`
+
+	/**
+	 * The server provides code lens.
+	 */
+	CodeLensProvider *CodeLensOptions `json:"codeLensProvider,omitempty"`
+
+	/**
+	 * The server provides document link support.
+	 */
+	DocumentLinkProvider *DocumentLinkOptions `json:"documentLinkProvider,omitempty"`
+
+	/**
+	 * The server provides color provider support.
+	 *
+	 * @since 3.6.0
+	 *
+	 * Union: `boolean | DocumentColorOptions | DocumentColorRegistrationOptions`
+	 */
+	ColorProvider LSPAny `json:"colorProvider,omitempty"`
+
+	/**
+	 * The server provides document formatting.
+	 *
+	 * Union: `boolean | DocumentFormattingOptions`
+	 */
+	DocumentFormattingProvider LSPAny `json:"documentFormattingProvider,omitempty"`
+
+	/**
+	 * The server provides document range formatting.
+	 *
+	 * Union: `boolean | DocumentRangeFormattingOptions`
+	 */
+	DocumentRangeFormattingProvider LSPAny `json:"documentRangeFormattingProvider,omitempty"`
+
+	/**
+	 * The server provides document formatting on typing.
+	 */
+	DocumentOnTypeFormattingProvider *DocumentOnTypeFormattingOptions `json:"documentOnTypeFormattingProvider,omitempty"`
+
+	/**
+	 * The server provides rename support. RenameOptions may only be
+	 * specified if the client states that it supports
+	 * `prepareSupport` in its initial `initialize` request.
+	 *
+	 * Union: `boolean | RenameOptions`
+	 */
+	RenameProvider LSPAny `json:"renameProvider,omitempty"`
+
+	/**
+	 * The server provides folding provider support.
+	 *
+	 * @since 3.10.0
+	 *
+	 * Union: `boolean | FoldingRangeOptions | FoldingRangeRegistrationOptions`
+	 */
+	FoldingRangeProvider LSPAny `json:"foldingRangeProvider,omitempty"`
+
+	/**
+	 * The server provides execute command support.
+	 */
+	ExecuteCommandProvider *ExecuteCommandOptions `json:"executeCommandProvider,omitempty"`
+
+	/**
+	 * The server provides selection range support.
+	 *
+	 * @since 3.15.0
+	 *
+	 * Union: `boolean | SelectionRangeOptions | SelectionRangeRegistrationOptions`
+	 */
+	SelectionRangeProvider *bool `json:"selectionRangeProvider,omitempty"`
+
+	/**
+	 * The server provides linked editing range support.
+	 *
+	 * @since 3.16.0
+	 *
+	 * Union: `boolean | LinkedEditingRangeOptions | LinkedEditingRangeRegistrationOptions`
+	 */
+	LinkedEditingRangeProvider LSPAny `json:"linkedEditingRangeProvider,omitempty"`
+
+	/**
+	 * The server provides call hierarchy support.
+	 *
+	 * @since 3.16.0
+	 *
+	 * Union: `boolean | CallHierarchyOptions | CallHierarchyRegistrationOptions`
+	 */
+	CallHierarchyProvider LSPAny `json:"callHierarchyProvider,omitempty"`
+
+	/**
+	 * The server provides semantic tokens support.
+	 *
+	 * @since 3.16.0
+	 *
+	 * Union: `SemanticTokensOptions | SemanticTokensRegistrationOptions`
+	 */
+	SemanticTokensProvider *SemanticTokensOptions `json:"semanticTokensProvider,omitempty"`
+
+	/**
+	 * Whether server provides moniker support.
+	 *
+	 * @since 3.16.0
+	 *
+	 * Union: `boolean | MonikerOptions | MonikerRegistrationOptions`
+	 */
+	MonikerProvider LSPAny `json:"monikerProvider,omitempty"`
+
+	/**
+	 * The server provides type hierarchy support.
+	 *
+	 * @since 3.17.0
+	 *
+	 * Union: `boolean | TypeHierarchyOptions | TypeHierarchyRegistrationOptions`
+	 */
+	TypeHierarchyProvider LSPAny `json:"typeHierarchyProvider,omitempty"`
+
+	/**
+	 * The server provides inline values.
+	 *
+	 * @since 3.17.0
+	 *
+	 * Union: `boolean | InlineValueOptions | InlineValueRegistrationOptions`
+	 */
+	InlineValueProvider LSPAny `json:"inlineValueProvider,omitempty"`
+
+	/**
+	 * The server provides inlay hints.
+	 *
+	 * @since 3.17.0
+	 *
+	 * Union: `boolean | InlayHintOptions | InlayHintRegistrationOptions`
+	 */
+	InlayHintProvider LSPAny `json:"inlayHintProvider,omitempty"`
+
+	/**
+	 * The server has support for pull model diagnostics.
+	 *
+	 * @since 3.17.0
+	 *
+	 * Union: `DiagnosticOptions | DiagnosticRegistrationOptions`
+	 */
+	DiagnosticProvider *DiagnosticOptions `json:"diagnosticProvider,omitempty"`
+
+	/**
+	 * The server provides workspace symbol support.
+	 *
+	 * Union: `boolean | WorkspaceSymbolOptions`
+	 */
+	WorkspaceSymbolProvider LSPAny `json:"workspaceSymbolProvider,omitempty"`
+
+	/**
+	 * The server provides inline completions.
+	 *
+	 * @since 3.18.0
+	 *
+	 * Union: `boolean | InlineCompletionOptions`
+	 */
+	InlineCompletionProvider LSPAny `json:"inlineCompletionProvider,omitempty"`
+
+	/**
+	 * Workspace specific server capabilities
+	 */
+	Workspace *WorkspaceOptions `json:"workspace,omitempty"`
+
+	/**
+	 * Experimental server capabilities.
+	 */
+	Experimental LSPAny `json:"experimental,omitempty"`
+}
+
+type TextDocumentSyncOptions struct {
+	/**
+	 * Open and close notifications are sent to the server. If omitted open
+	 * close notifications should not be sent.
+	 */
+	OpenClose *bool `json:"openClose,omitempty"`
+
+	/**
+	 * Change notifications are sent to the server. See
+	 * TextDocumentSyncKind.None, TextDocumentSyncKind.Full and
+	 * TextDocumentSyncKind.Incremental. If omitted it defaults to
+	 * TextDocumentSyncKind.None.
+	 */
+	Change *TextDocumentSyncKind `json:"change,omitempty"`
+}
+
+/**
+ * Defines how the host (editor) should sync document changes to the language
+ * server.
+ */
+type TextDocumentSyncKind int
+
+var TextDocumentSyncKindEnum = struct {
+	/**
+	 * Documents should not be synced at all.
+	 */
+	None TextDocumentSyncKind
+
+	/**
+	 * Documents are synced by always sending the full content
+	 * of the document.
+	 */
+	Full TextDocumentSyncKind
+
+	/**
+	 * Documents are synced by sending the full content on open.
+	 * After that only incremental updates to the document are
+	 * sent.
+	 */
+	Incremental TextDocumentSyncKind
 }{
-	UTF8:  "utf-8",
-	UTF16: "utf-16",
-	UTF32: "utf-32",
+	None:        0,
+	Full:        1,
+	Incremental: 2,
+}
+
+/**
+ * Options specific to a notebook plus its cells
+ * to be synced to the server.
+ *
+ * If a selector provides a notebook document
+ * filter but no cell selector, all cells of a
+ * matching notebook document will be synced.
+ *
+ * If a selector provides no notebook document
+ * filter but only a cell selector, all notebook
+ * documents that contain at least one matching
+ * cell will be synced.
+ *
+ * @since 3.17.0
+ */
+type NotebookDocumentSyncOptions struct {
+	/**
+	 * The notebooks to be synced
+	 *
+	 * Union: `NotebookDocumentFilterWithNotebook | NotebookDocumentFilterWithCells`
+	 */
+	NotebookSelector []LSPAny `json:"notebookSelector"`
+
+	/**
+	 * Whether save notifications should be forwarded to
+	 * the server. Will only be honored if mode === `notebook`.
+	 */
+	Save *bool `json:"save,omitempty"`
+}
+
+type NotebookDocumentFilterWithNotebook struct {
+	/**
+	 * The notebook to be synced. If a string
+	 * value is provided, it matches against the
+	 * notebook type. '*' matches every notebook.
+	 *
+	 * Union: `string | NotebookDocumentFilter`
+	 */
+	Notebook LSPAny `json:"notebook"`
+
+	/**
+	 * The cells of the matching notebook to be synced.
+	 */
+	Cells []NotebookCellLanguage `json:"cells,omitempty"`
+}
+
+/**
+ * A notebook document filter where `notebookType` is required field.
+ *
+ * @since 3.18.0
+ */
+type NotebookDocumentFilterNotebookType struct {
+	/**
+	 * The type of the enclosing notebook.
+	 */
+	NotebookType string `json:"notebookType"`
+
+	/**
+	 * A Uri {@link Uri.scheme scheme}, like `file` or `untitled`.
+	 */
+	Scheme *string `json:"scheme,omitempty"`
+
+	/**
+	 * A glob pattern.
+	 */
+	Pattern GlobPattern `json:"pattern,omitempty"`
+}
+
+/**
+ * A notebook document filter where `scheme` is required field.
+ *
+ * @since 3.18.0
+ */
+type NotebookDocumentFilterScheme struct {
+	/**
+	 * The type of the enclosing notebook.
+	 */
+	NotebookType *string `json:"notebookType,omitempty"`
+
+	/**
+	 * A Uri {@link Uri.scheme scheme}, like `file` or `untitled`.
+	 */
+	Scheme string `json:"scheme"`
+
+	/**
+	 * A glob pattern.
+	 */
+	Pattern GlobPattern `json:"pattern,omitempty"`
+}
+
+/**
+ * A notebook document filter where `pattern` is required field.
+ *
+ * @since 3.18.0
+ */
+type NotebookDocumentFilterPattern struct {
+	/**
+	 * The type of the enclosing notebook.
+	 */
+	NotebookType *string `json:"notebookType,omitempty"`
+
+	/**
+	 * A Uri {@link Uri.scheme scheme}, like `file` or `untitled`.
+	 */
+	Scheme *string `json:"scheme,omitempty"`
+
+	/**
+	 * A glob pattern.
+	 */
+	Pattern GlobPattern `json:"pattern"`
+}
+
+/**
+ * A notebook document filter denotes a notebook document by
+ * different properties. The properties will be match
+ * against the notebook's URI (same as with documents)
+ *
+ * @since 3.17.0
+ *
+ * Union: `NotebookDocumentFilterNotebookType | NotebookDocumentFilterScheme | NotebookDocumentFilterPattern`
+ */
+type NotebookDocumentFilter = LSPAny
+
+/**
+ * The pattern to watch relative to the base path. Glob patterns can have
+ * the following syntax:
+ * - `*` to match zero or more characters in a path segment
+ * - `?` to match on one character in a path segment
+ * - `**` to match any number of path segments, including none
+ * - `{}` to group conditions (e.g. `**​/*.{ts,js}` matches all TypeScript
+ *   and JavaScript files)
+ * - `[]` to declare a range of characters to match in a path segment
+ *   (e.g., `example.[0-9]` to match on `example.0`, `example.1`, …)
+ * - `[!...]` to negate a range of characters to match in a path segment
+ *   (e.g., `example.[!0-9]` to match on `example.a`, `example.b`,
+ *   but not `example.0`)
+ *
+ * @since 3.17.0
+ */
+type Pattern string
+
+/**
+ * A relative pattern is a helper to construct glob patterns that are matched
+ * relatively to a base URI. The common value for a `baseUri` is a workspace
+ * folder root, but it can be another absolute URI as well.
+ *
+ * @since 3.17.0
+ */
+type RelativePattern struct {
+	/**
+	 * A workspace folder or a base URI to which this pattern will be matched
+	 * against relatively.
+	 *
+	 * Union: `WorkspaceFolder | URI`
+	 */
+	BaseUri LSPAny `json:"baseUri"`
+
+	/**
+	 * The actual pattern;
+	 */
+	Pattern Pattern `json:"pattern"`
+}
+
+/**
+ * The glob pattern. Either a string pattern or a relative pattern.
+ *
+ * @since 3.17.0
+ *
+ * Union: `Pattern | RelativePattern`
+ */
+type GlobPattern = LSPAny
+
+type NotebookCellLanguage struct {
+	Language string `json:"language"`
+}
+
+type NotebookDocumentFilterWithCells struct {
+	/**
+	 * The notebook to be synced. If a string
+	 * value is provided, it matches against the
+	 * notebook type. '*' matches every notebook.
+	 *
+	 * Union: `string | NotebookDocumentFilter`
+	 */
+	Notebook LSPAny `json:"notebook,omitempty"`
+
+	/**
+	 * The cells of the matching notebook to be synced.
+	 */
+	Cells []NotebookCellLanguage `json:"cells"`
+}
+
+/**
+ * Registration options specific to a notebook.
+ *
+ * @since 3.17.0
+ */
+type NotebookDocumentSyncRegistrationOptions struct {
+	NotebookDocumentSyncOptions
+	StaticRegistrationOptions
+}
+
+/**
+ * Static registration options to be returned in the initialize request.
+ */
+type StaticRegistrationOptions struct {
+	/**
+	 * The id used to register the request. The id can be used to deregister
+	 * the request again. See also Registration#id.
+	 */
+	ID *string `json:"id,omitempty"`
+}
+
+/**
+ * Completion options.
+ */
+type CompletionOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * Most tools trigger completion request automatically without explicitly
+	 * requesting it using a keyboard shortcut (e.g., Ctrl+Space). Typically they
+	 * do so when the user starts to type an identifier. For example, if the user
+	 * types `c` in a JavaScript file, code complete will automatically pop up and
+	 * present `console` besides others as a completion item. Characters that
+	 * make up identifiers don't need to be listed here.
+	 *
+	 * If code complete should automatically be triggered on characters not being
+	 * valid inside an identifier (for example, `.` in JavaScript), list them in
+	 * `triggerCharacters`.
+	 */
+	TriggerCharacters []string `json:"triggerCharacters,omitempty"`
+
+	/**
+	 * The list of all possible characters that commit a completion. This field
+	 * can be used if clients don't support individual commit characters per
+	 * completion item. See client capability
+	 * `completion.completionItem.commitCharactersSupport`.
+	 *
+	 * If a server provides both `allCommitCharacters` and commit characters on
+	 * an individual completion item, the ones on the completion item win.
+	 *
+	 * @since 3.2.0
+	 */
+	AllCommitCharacters []string `json:"allCommitCharacters,omitempty"`
+
+	/**
+	 * The server provides support to resolve additional
+	 * information for a completion item.
+	 */
+	ResolveProvider *bool `json:"resolveProvider,omitempty"`
+
+	/**
+	 * The server supports the following `CompletionItem` specific
+	 * capabilities.
+	 *
+	 * @since 3.17.0
+	 */
+	CompletionItem *ServerCompletionItemOptions `json:"completionItem,omitempty"`
+}
+
+type ServerCompletionItemOptions struct {
+	/**
+	 * The server has support for completion item label
+	 * details (see also `CompletionItemLabelDetails`) when
+	 * receiving a completion item in a resolve call.
+	 *
+	 * @since 3.17.0
+	 */
+	LabelDetailsSupport *bool `json:"labelDetailsSupport,omitempty"`
+}
+
+type WorkDoneProgressOptions struct {
+	WorkDoneProgress *bool `json:"workDoneProgress,omitempty"`
+}
+
+type HoverOptions struct {
+	WorkDoneProgressOptions
+}
+
+type SignatureHelpOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * The characters that trigger signature help
+	 * automatically.
+	 */
+	TriggerCharacters []string `json:"triggerCharacters,omitempty"`
+
+	/**
+	 * List of characters that re-trigger signature help.
+	 *
+	 * These trigger characters are only active when signature help is already
+	 * showing. All trigger characters are also counted as re-trigger
+	 * characters.
+	 *
+	 * @since 3.15.0
+	 */
+	RetriggerCharacters []string `json:"retriggerCharacters,omitempty"`
+}
+
+type DeclarationOptions struct {
+	WorkDoneProgressOptions
+}
+
+type DeclarationRegistrationOptions struct {
+	DeclarationOptions
+	TextDocumentRegistrationOptions
+	StaticRegistrationOptions
+}
+
+/**
+ * General text document registration options.
+ */
+type TextDocumentRegistrationOptions struct {
+	/**
+	 * A document selector to identify the scope of the registration. If set to
+	 * null, the document selector provided on the client side will be used.
+	 *
+	 * Union: `DocumentSelector | null`
+	 */
+	DocumentSelector DocumentSelector `json:"documentSelector"`
+}
+
+type DocumentSelector []DocumentFilter
+
+/**
+ * A document filter where `language` is required field.
+ */
+type TextDocumentFilterLanguage struct {
+	/**
+	 * A language id, like `typescript`.
+	 */
+	Language string `json:"language"`
+
+	/**
+	 * A Uri {@link Uri.scheme scheme}, like `file` or `untitled`.
+	 */
+	Scheme *string `json:"scheme,omitempty"`
+
+	/**
+	 * A glob pattern, like **​/*.{ts,js}. See TextDocumentFilter for examples.
+	 *
+	 * @since 3.18.0 - support for relative patterns. Whether clients support
+	 * relative patterns depends on the client capability
+	 * `textDocuments.filters.relativePatternSupport`.
+	 */
+	Pattern GlobPattern `json:"pattern,omitempty"`
+}
+
+/**
+ * A document filter where `scheme` is required field.
+ */
+type TextDocumentFilterScheme struct {
+	/**
+	 * A language id, like `typescript`.
+	 */
+	Language *string `json:"language,omitempty"`
+
+	/**
+	 * A Uri {@link Uri.scheme scheme}, like `file` or `untitled`.
+	 */
+	Scheme string `json:"scheme"`
+
+	/**
+	 * A glob pattern, like **​/*.{ts,js}. See TextDocumentFilter for examples.
+	 *
+	 * @since 3.18.0 - support for relative patterns. Whether clients support
+	 * relative patterns depends on the client capability
+	 * `textDocuments.filters.relativePatternSupport`.
+	 */
+	Pattern GlobPattern `json:"pattern,omitempty"`
+}
+
+/**
+ * A document filter where `pattern` is required field.
+ */
+type TextDocumentFilterPattern struct {
+	/**
+	 * A language id, like `typescript`.
+	 */
+	Language *string `json:"language,omitempty"`
+
+	/**
+	 * A Uri {@link Uri.scheme scheme}, like `file` or `untitled`.
+	 */
+	Scheme *string `json:"scheme,omitempty"`
+
+	/**
+	 * A glob pattern, like **​/*.{ts,js}. See TextDocumentFilter for examples.
+	 *
+	 * @since 3.18.0 - support for relative patterns. Whether clients support
+	 * relative patterns depends on the client capability
+	 * `textDocuments.filters.relativePatternSupport`.
+	 */
+	Pattern GlobPattern `json:"pattern"`
+}
+
+/**
+ * A document filter denotes a document by different properties like
+ * the {@link TextDocument.languageId language}, the {@link Uri.scheme scheme}
+ * of its resource, or a glob-pattern that is applied to
+ * the {@link TextDocument.fileName path}.
+ *
+ * Glob patterns can have the following syntax:
+ * - `*` to match zero or more characters in a path segment
+ * - `?` to match on one character in a path segment
+ * - `**` to match any number of path segments, including none
+ * - `{}` to group sub patterns into an OR expression. (e.g. `**​/*.{ts,js}`
+ *   matches all TypeScript and JavaScript files)
+ * - `[]` to declare a range of characters to match in a path segment
+ *   (e.g., `example.[0-9]` to match on `example.0`, `example.1`, …)
+ * - `[!...]` to negate a range of characters to match in a path segment
+ *   (e.g., `example.[!0-9]` to match on `example.a`, `example.b`,
+ *   but not `example.0`)
+ *
+ * @sample A language filter that applies to typescript files on disk:
+ *   `{ language: 'typescript', scheme: 'file' }`
+ * @sample A language filter that applies to all package.json paths:
+ *   `{ language: 'json', pattern: '**package.json' }`
+ *
+ * Union: `TextDocumentFilterLanguage | TextDocumentFilterScheme | TextDocumentFilterPattern`
+ */
+type TextDocumentFilter = LSPAny
+
+/**
+ * A document filter describes a top level text document or
+ * a notebook cell document.
+ *
+ * @since 3.17.0 - support for NotebookCellTextDocumentFilter.
+ *
+ * Union: `TextDocumentFilter | NotebookCellTextDocumentFilter`
+ */
+type DocumentFilter = LSPAny
+
+/**
+ * A notebook cell text document filter denotes a cell text
+ * document by different properties.
+ *
+ * @since 3.17.0
+ */
+type NotebookCellTextDocumentFilter struct {
+	/**
+	 * A filter that matches against the notebook
+	 * containing the notebook cell. If a string
+	 * value is provided, it matches against the
+	 * notebook type. '*' matches every notebook.
+	 *
+	 * Union: `string | NotebookDocumentFilter`
+	 */
+	Notebook LSPAny `json:"notebook"`
+
+	/**
+	 * A language ID like `python`.
+	 *
+	 * Will be matched against the language ID of the
+	 * notebook cell document. '*' matches every language.
+	 */
+	Language *string `json:"language,omitempty"`
+}
+
+type DefinitionOptions struct {
+	WorkDoneProgressOptions
+}
+
+type TypeDefinitionOptions struct {
+	WorkDoneProgressOptions
+}
+
+type TypeDefinitionRegistrationOptions struct {
+	TextDocumentRegistrationOptions
+	TypeDefinitionOptions
+	StaticRegistrationOptions
+}
+
+type ImplementationOptions struct {
+	WorkDoneProgressOptions
+}
+
+type ImplementationRegistrationOptions struct {
+	TextDocumentRegistrationOptions
+	ImplementationOptions
+	StaticRegistrationOptions
+}
+
+type ReferenceOptions struct {
+	WorkDoneProgressOptions
+}
+
+type DocumentHighlightOptions struct {
+	WorkDoneProgressOptions
+}
+
+type DocumentSymbolOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * A human-readable string that is shown when multiple outlines trees
+	 * are shown for the same document.
+	 *
+	 * @since 3.16.0
+	 */
+	Label *string `json:"label,omitempty"`
+}
+
+/**
+ * Documentation for a class of code actions.
+ *
+ * @since 3.18.0
+ */
+type CodeActionKindDocumentation struct {
+	/**
+	 * The kind of the code action being documented.
+	 *
+	 * If the kind is generic, such as `CodeActionKind.Refactor`, the
+	 * documentation will be shown whenever any refactorings are returned. If
+	 * the kind is more specific, such as `CodeActionKind.RefactorExtract`, the
+	 * documentation will only be shown when extract refactoring code actions
+	 * are returned.
+	 */
+	Kind CodeActionKind `json:"kind"`
+
+	/**
+	 * Command that is used to display the documentation to the user.
+	 *
+	 * The title of this documentation code action is taken
+	 * from {@linkcode Command.title}
+	 */
+	Command Command `json:"command"`
+}
+
+type CodeActionOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * CodeActionKinds that this server may return.
+	 *
+	 * The list of kinds may be generic, such as `CodeActionKind.Refactor`,
+	 * or the server may list out every specific kind they provide.
+	 */
+	CodeActionKinds []CodeActionKind `json:"codeActionKinds,omitempty"`
+
+	/**
+	 * Static documentation for a class of code actions.
+	 *
+	 * Documentation from the provider should be shown in the code actions
+	 * menu if either:
+	 *
+	 * - Code actions of `kind` are requested by the editor. In this case,
+	 *   the editor will show the documentation that most closely matches the
+	 *   requested code action kind. For example, if a provider has
+	 *   documentation for both `Refactor` and `RefactorExtract`, when the
+	 *   user requests code actions for `RefactorExtract`, the editor will use
+	 *   the documentation for `RefactorExtract` instead of the documentation
+	 *   for `Refactor`.
+	 *
+	 * - Any code actions of `kind` are returned by the provider.
+	 *
+	 * At most one documentation entry should be shown per provider.
+	 *
+	 * @since 3.18.0
+	 */
+	Documentation []CodeActionKindDocumentation `json:"documentation,omitempty"`
+
+	/**
+	 * The server provides support to resolve additional
+	 * information for a code action.
+	 *
+	 * @since 3.16.0
+	 */
+	ResolveProvider *bool `json:"resolveProvider,omitempty"`
+}
+
+type Command struct {
+	/**
+	 * Title of the command, like `save`.
+	 */
+	Title string `json:"title"`
+
+	/**
+	 * An optional tooltip.
+	 *
+	 * @since 3.18.0
+	 */
+	Tooltip *string `json:"tooltip,omitempty"`
+
+	/**
+	 * The identifier of the actual command handler.
+	 */
+	Command string `json:"command"`
+
+	/**
+	 * Arguments that the command handler should be
+	 * invoked with.
+	 */
+	Arguments []LSPAny `json:"arguments,omitempty"`
+}
+
+type CodeLensOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * Code lens has a resolve provider as well.
+	 */
+	ResolveProvider *bool `json:"resolveProvider,omitempty"`
+}
+
+type DocumentLinkOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * Document links have a resolve provider as well.
+	 */
+	ResolveProvider *bool `json:"resolveProvider,omitempty"`
+}
+
+type DocumentLinkRegistrationOptions struct {
+	TextDocumentRegistrationOptions
+	DocumentLinkOptions
+}
+
+type DocumentColorOptions struct {
+	WorkDoneProgressOptions
+}
+
+type DocumentColorRegistrationOptions struct {
+	TextDocumentRegistrationOptions
+	StaticRegistrationOptions
+	DocumentColorOptions
+}
+
+type DocumentFormattingOptions struct {
+	WorkDoneProgressOptions
+}
+
+type DocumentRangeFormattingOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * Whether the server supports formatting multiple ranges at once.
+	 *
+	 * @since 3.18.0
+	 */
+	RangesSupport *bool `json:"rangesSupport,omitempty"`
+}
+
+type DocumentOnTypeFormattingOptions struct {
+	/**
+	 * A character on which formatting should be triggered, like `{`.
+	 */
+	FirstTriggerCharacter string `json:"firstTriggerCharacter"`
+
+	/**
+	 * More trigger characters.
+	 */
+	MoreTriggerCharacter []string `json:"moreTriggerCharacter,omitempty"`
+}
+
+type RenameOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * Renames should be checked and tested before being executed.
+	 */
+	PrepareProvider *bool `json:"prepareProvider,omitempty"`
+}
+
+type FoldingRangeOptions struct {
+	WorkDoneProgressOptions
+}
+
+type FoldingRangeRegistrationOptions struct {
+	TextDocumentRegistrationOptions
+	FoldingRangeOptions
+	StaticRegistrationOptions
+}
+
+type ExecuteCommandOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * The commands to be executed on the server.
+	 */
+	Commands []string `json:"commands"`
+}
+
+type SelectionRangeOptions struct {
+	WorkDoneProgressOptions
+}
+
+type SelectionRangeRegistrationOptions struct {
+	SelectionRangeOptions
+	TextDocumentRegistrationOptions
+	StaticRegistrationOptions
+}
+
+type LinkedEditingRangeOptions struct {
+	WorkDoneProgressOptions
+}
+
+type LinkedEditingRangeRegistrationOptions struct {
+	TextDocumentRegistrationOptions
+	LinkedEditingRangeOptions
+	StaticRegistrationOptions
+}
+
+type CallHierarchyOptions struct {
+	WorkDoneProgressOptions
+}
+
+type CallHierarchyRegistrationOptions struct {
+	TextDocumentRegistrationOptions
+	CallHierarchyOptions
+	StaticRegistrationOptions
+}
+
+type SemanticTokensOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * The legend used by the server.
+	 */
+	Legend SemanticTokensLegend `json:"legend"`
+
+	/**
+	 * Server supports providing semantic tokens for a specific range
+	 * of a document.
+	 *
+	 * Union: `boolean | {}`
+	 */
+	Range LSPAny `json:"range,omitempty"`
+
+	/**
+	 * Server supports providing semantic tokens for a full document.
+	 *
+	 * Union: `boolean | SemanticTokensFullDelta`
+	 */
+	Full LSPAny `json:"full,omitempty"`
+}
+
+type SemanticTokensLegend struct {
+	/**
+	 * The token types a server uses.
+	 */
+	TokenTypes []string `json:"tokenTypes"`
+
+	/**
+	 * The token modifiers a server uses.
+	 */
+	TokenModifiers []string `json:"tokenModifiers"`
+}
+
+/**
+ * Semantic tokens options to support deltas for full documents
+ */
+type SemanticTokensFullDelta struct {
+	/**
+	 * The server supports deltas for full documents.
+	 */
+	Delta *bool `json:"delta,omitempty"`
+}
+
+type SemanticTokensRegistrationOptions struct {
+	TextDocumentRegistrationOptions
+	SemanticTokensOptions
+	StaticRegistrationOptions
+}
+
+type MonikerOptions struct {
+	WorkDoneProgressOptions
+}
+
+type MonikerRegistrationOptions struct {
+	TextDocumentRegistrationOptions
+	MonikerOptions
+}
+
+type TypeHierarchyOptions struct {
+	WorkDoneProgressOptions
+}
+
+type TypeHierarchyRegistrationOptions struct {
+	TextDocumentRegistrationOptions
+	TypeHierarchyOptions
+	StaticRegistrationOptions
+}
+
+/**
+ * Inline value options used during static registration.
+ *
+ * @since 3.17.0
+ */
+type InlineValueOptions struct {
+	WorkDoneProgressOptions
+}
+
+/**
+ * Inline value options used during static or dynamic registration.
+ *
+ * @since 3.17.0
+ */
+type InlineValueRegistrationOptions struct {
+	InlineValueOptions
+	TextDocumentRegistrationOptions
+	StaticRegistrationOptions
+}
+
+/**
+ * Inlay hint options used during static registration.
+ *
+ * @since 3.17.0
+ */
+type InlayHintOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * The server provides support to resolve additional
+	 * information for an inlay hint item.
+	 */
+	ResolveProvider *bool `json:"resolveProvider,omitempty"`
+}
+
+/**
+ * Inlay hint options used during static or dynamic registration.
+ *
+ * @since 3.17.0
+ */
+type InlayHintRegistrationOptions struct {
+	InlayHintOptions
+	TextDocumentRegistrationOptions
+	StaticRegistrationOptions
+}
+
+/**
+ * Diagnostic options.
+ *
+ * @since 3.17.0
+ */
+type DiagnosticOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * An optional identifier under which the diagnostics are
+	 * managed by the client.
+	 */
+	Identifier *string `json:"identifier,omitempty"`
+
+	/**
+	 * Whether the language has inter file dependencies, meaning that
+	 * editing code in one file can result in a different diagnostic
+	 * set in another file. Inter file dependencies are common for
+	 * most programming languages and typically uncommon for linters.
+	 */
+	InterFileDependencies bool `json:"interFileDependencies"`
+
+	/**
+	 * The server provides support for workspace diagnostics as well.
+	 */
+	WorkspaceDiagnostics bool `json:"workspaceDiagnostics"`
+}
+
+/**
+ * Diagnostic registration options.
+ *
+ * @since 3.17.0
+ */
+type DiagnosticRegistrationOptions struct {
+	TextDocumentRegistrationOptions
+	DiagnosticOptions
+	StaticRegistrationOptions
+}
+
+type WorkspaceSymbolOptions struct {
+	WorkDoneProgressOptions
+
+	/**
+	 * The server provides support to resolve additional
+	 * information for a workspace symbol.
+	 *
+	 * @since 3.17.0
+	 */
+	ResolveProvider *bool `json:"resolveProvider,omitempty"`
+}
+
+/**
+ * Inline completion options used during static registration.
+ *
+ * @since 3.18.0
+ */
+type InlineCompletionOptions struct {
+	WorkDoneProgressOptions
+}
+
+/**
+ * Defines workspace specific capabilities of the server.
+ */
+type WorkspaceOptions struct {
+	/**
+	 * The server supports workspace folder.
+	 *
+	 * @since 3.6.0
+	 */
+	WorkspaceFolders *WorkspaceFoldersServerCapabilities `json:"workspaceFolders,omitempty"`
+
+	/**
+	 * The server is interested in notifications/requests for operations on files.
+	 *
+	 * @since 3.16.0
+	 */
+	FileOperations *FileOperationOptions `json:"fileOperations,omitempty"`
+
+	/**
+	 * The server supports the `workspace/textDocumentContent` request.
+	 *
+	 * @since 3.18.0
+	 *
+	 * Union: `TextDocumentContentOptions | TextDocumentContentRegistrationOptions`
+	 */
+	TextDocumentContent LSPAny `json:"textDocumentContent,omitempty"`
+}
+
+type WorkspaceFoldersServerCapabilities struct {
+	/**
+	 * The server has support for workspace folders.
+	 */
+	Supported *bool `json:"supported,omitempty"`
+
+	/**
+	 * Whether the server wants to receive workspace folder
+	 * change notifications.
+	 *
+	 * If a string is provided, the string is treated as an ID
+	 * under which the notification is registered on the client
+	 * side. The ID can be used to unregister for these events
+	 * using the `client/unregisterCapability` request.
+	 *
+	 * Union: `string | boolean`
+	 */
+	ChangeNotifications LSPAny `json:"changeNotifications,omitempty"`
+}
+
+/**
+ * Options for notifications/requests for user operations on files.
+ *
+ * @since 3.16.0
+ */
+type FileOperationOptions struct {
+	/**
+	 * The server is interested in receiving didCreateFiles notifications.
+	 */
+	DidCreate *FileOperationRegistrationOptions `json:"didCreate,omitempty"`
+
+	/**
+	 * The server is interested in receiving willCreateFiles requests.
+	 */
+	WillCreate *FileOperationRegistrationOptions `json:"willCreate,omitempty"`
+
+	/**
+	 * The server is interested in receiving didRenameFiles notifications.
+	 */
+	DidRename *FileOperationRegistrationOptions `json:"didRename,omitempty"`
+
+	/**
+	 * The server is interested in receiving willRenameFiles requests.
+	 */
+	WillRename *FileOperationRegistrationOptions `json:"willRename,omitempty"`
+
+	/**
+	 * The server is interested in receiving didDeleteFiles file notifications.
+	 */
+	DidDelete *FileOperationRegistrationOptions `json:"didDelete,omitempty"`
+
+	/**
+	 * The server is interested in receiving willDeleteFiles file requests.
+	 */
+	WillDelete *FileOperationRegistrationOptions `json:"willDelete,omitempty"`
+}
+
+/**
+ * The options to register for file operations.
+ *
+ * @since 3.16.0
+ */
+type FileOperationRegistrationOptions struct {
+	/**
+	 * The actual filters.
+	 */
+	Filters []FileOperationFilter `json:"filters"`
+}
+
+/**
+ * A filter to describe in which file operation requests or notifications
+ * the server is interested in.
+ *
+ * @since 3.16.0
+ */
+type FileOperationFilter struct {
+	/**
+	 * A URI scheme, like `file` or `untitled`.
+	 */
+	Scheme *string `json:"scheme,omitempty"`
+
+	/**
+	 * The actual file operation pattern.
+	 */
+	Pattern FileOperationPattern `json:"pattern"`
+}
+
+/**
+ * A pattern to describe in which file operation requests or notifications
+ * the server is interested in.
+ *
+ * @since 3.16.0
+ */
+type FileOperationPattern struct {
+	/**
+	 * The glob pattern to match. Glob patterns can have the following syntax:
+	 * - `*` to match zero or more characters in a path segment
+	 * - `?` to match on one character in a path segment
+	 * - `**` to match any number of path segments, including none
+	 * - `{}` to group sub patterns into an OR expression. (e.g. `**​/*.{ts,js}`
+	 *   matches all TypeScript and JavaScript files)
+	 * - `[]` to declare a range of characters to match in a path segment
+	 *   (e.g., `example.[0-9]` to match on `example.0`, `example.1`, …)
+	 * - `[!...]` to negate a range of characters to match in a path segment
+	 *   (e.g., `example.[!0-9]` to match on `example.a`, `example.b`, but
+	 *   not `example.0`)
+	 */
+	Glob string `json:"glob"`
+
+	/**
+	 * Whether to match files or folders with this pattern.
+	 *
+	 * Matches both if undefined.
+	 */
+	Matches *FileOperationPatternKind `json:"matches,omitempty"`
+
+	/**
+	 * Additional options used during matching.
+	 */
+	Options *FileOperationPatternOptions `json:"options,omitempty"`
+}
+
+/**
+ * A pattern kind describing if a glob pattern matches a file,
+ * a folder, or both.
+ *
+ * @since 3.16.0
+ */
+type FileOperationPatternKind string
+
+var FileOperationPatternKindEnum = struct {
+	/**
+	 * The pattern matches a file only.
+	 */
+	File FileOperationPatternKind
+
+	/**
+	 * The pattern matches a folder only.
+	 */
+	Folder FileOperationPatternKind
+}{
+	File:   "file",
+	Folder: "folder",
+}
+
+/**
+ * Matching options for the file operation pattern.
+ *
+ * @since 3.16.0
+ */
+type FileOperationPatternOptions struct {
+	/**
+	 * The pattern should be matched ignoring casing.
+	 */
+	IgnoreCase *bool `json:"ignoreCase,omitempty"`
+}
+
+/**
+ * Text document content provider options.
+ *
+ * @since 3.18.0
+ */
+type TextDocumentContentOptions struct {
+	/**
+	 * The schemes for which the server provides content.
+	 */
+	Schemes []string `json:"schemes"`
+}
+
+/**
+ * Text document content provider registration options.
+ *
+ * @since 3.18.0
+ */
+type TextDocumentContentRegistrationOptions struct {
+	TextDocumentContentOptions
+	StaticRegistrationOptions
+}
+
+/**
+ * Information about the server
+ *
+ * @since 3.15.0
+ */
+type ServerInfo struct {
+	/**
+	 * The name of the server as defined by the server.
+	 */
+	Name string `json:"name"`
+
+	/**
+	 * The server's version as defined by the server.
+	 */
+	Version *string `json:"version,omitempty"`
 }

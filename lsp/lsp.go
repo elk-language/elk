@@ -69,11 +69,11 @@ func Start() {
 }
 
 func (l *lsp) run() {
-	l.serve(bufio.NewReader(os.Stdin))
+	l.serve(bufio.NewReader(os.Stdin), bufio.NewWriter(os.Stdout))
 }
 
 // serve reads framed LSP messages until the client closes the stream.
-func (l *lsp) serve(in *bufio.Reader) {
+func (l *lsp) serve(in *bufio.Reader, out *bufio.Writer) {
 	for {
 		msg, err := readMessage(in)
 		if err != nil {
@@ -94,7 +94,7 @@ func (l *lsp) serve(in *bufio.Reader) {
 
 		switch method {
 		case "initialize":
-			l.handleInitializeRequest(content)
+			l.handleInitializeRequest(content, out)
 		}
 	}
 }
