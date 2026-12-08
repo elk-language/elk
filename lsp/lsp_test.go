@@ -22,7 +22,7 @@ func TestServeReadsMessages(t *testing.T) {
 	var output bytes.Buffer
 
 	var logs bytes.Buffer
-	server := new(slog.New(slog.NewTextHandler(&logs, nil)))
+	server := newLSP(slog.New(slog.NewTextHandler(&logs, nil)))
 	server.serve(bufio.NewReader(&input), bufio.NewWriter(&output))
 
 	text := logs.String()

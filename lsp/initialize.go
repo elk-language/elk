@@ -3,7 +3,9 @@ package lsp
 import (
 	"bufio"
 	"encoding/json/v2"
+	"slices"
 
+	"github.com/elk-language/elk/info"
 	"github.com/elk-language/elk/lsp/types"
 )
 
@@ -14,10 +16,21 @@ func (l *lsp) handleInitializeRequest(content []byte, out *bufio.Writer) error {
 		return err
 	}
 
-	clientCapabilities := request.Params.Capabilities
+	params := request.Params
+	if params.RootUri != nil {
+		l.rootURI = string(*params.RootUri)
+	} else if params.RootPath != nil {
+		l.rootURI = string(*params.RootPath)
+	}
 
-	window := clientCapabilities.Window
-	if window != nil {
+	clientCapabilities := params.Capabilities
+	if general := clientCapabilities.General; general != nil {
+		if slices.Contains(general.PositionEncodings, types.PositionEncodingKindEnum.UTF8) {
+			l.positionEncoding = types.PositionEncodingKindEnum.UTF8
+		}
+	}
+
+	if window := clientCapabilities.Window; window != nil {
 		if window.WorkDoneProgress != nil {
 			l.workDoneProgressSupported = *window.WorkDoneProgress
 		}
@@ -134,9 +147,29 @@ func (l *lsp) handleInitializeRequest(content []byte, out *bufio.Writer) error {
 		}
 	}
 
+	resp := l.buildInitializeResponse(request.ID)
+	respBytes := encodeMessage(resp)
+	_, err = out.Write(respBytes)
+	if err != nil {
+		return err
+	}
+
 	return nil
 }
 
-func (l *lsp) buildInitializeResponse() {
-
+func (l *lsp) buildInitializeResponse(reqId string) *types.InitializeResponse {
+	return &types.InitializeResponse{
+		JSONRPC: "2.0",
+		ID:      new(reqId),
+		Result: types.InitializeResult{
+			ServerInfo: &types.ServerInfo{
+				Name:    "elk",
+				Version: new(info.Version),
+			},
+			Capabilities: types.ServerCapabilities{
+				PositionEncoding: &l.positionEncoding,
+				TextDocumentSync: &types.TextDocumentSyncKindEnum.Incremental,
+			},
+		},
+	}
 }

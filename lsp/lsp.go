@@ -18,6 +18,8 @@ import (
 
 type lsp struct {
 	logger                                        *slog.Logger
+	rootURI                                       string
+	positionEncoding                              types.PositionEncodingKind
 	workDoneProgressSupported                     bool
 	showDocumentSupported                         bool
 	additionalPropertiesSupported                 bool
@@ -47,9 +49,10 @@ type lsp struct {
 	diagnosticsMarkupMessageSupported             bool
 }
 
-func new(logger *slog.Logger) *lsp {
+func newLSP(logger *slog.Logger) *lsp {
 	return &lsp{
 		logger:                            logger,
+		positionEncoding:                  types.PositionEncodingKindEnum.UTF16,
 		semanticTokensAugmentSyntaxTokens: true,
 	}
 }
@@ -61,7 +64,7 @@ func Start() {
 	}
 	defer logfile.Close()
 
-	lsp := new(
+	lsp := newLSP(
 		slog.New(slog.NewTextHandler(logfile, &slog.HandlerOptions{})),
 	)
 
