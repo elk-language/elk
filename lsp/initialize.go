@@ -10,6 +10,8 @@ import (
 )
 
 func (l *lsp) handleInitializeRequest(content []byte, out *bufio.Writer) error {
+	l.state = lspStateInitialize
+
 	var request types.InitializeRequest
 	err := json.Unmarshal(content, &request)
 	if err != nil {

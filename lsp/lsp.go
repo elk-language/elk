@@ -16,10 +16,20 @@ import (
 	"github.com/elk-language/elk/lsp/types"
 )
 
+type lspState uint8
+
+const (
+	lspStateNew lspState = iota
+	lspStateInitialize
+	lspStateInitialized
+	lspStateShutdown
+)
+
 type lsp struct {
 	logger                                        *slog.Logger
 	rootURI                                       string
 	positionEncoding                              types.PositionEncodingKind
+	state                                         lspState
 	workDoneProgressSupported                     bool
 	showDocumentSupported                         bool
 	additionalPropertiesSupported                 bool
@@ -97,7 +107,16 @@ func (l *lsp) serve(in *bufio.Reader, out *bufio.Writer) {
 
 		switch method {
 		case "initialize":
-			l.handleInitializeRequest(content, out)
+			err = l.handleInitializeRequest(content, out)
+			if err != nil {
+				l.logger.Error("error handling initialize LSP request", "err", err)
+			}
+		case "initialized":
+			l.handleInitializedNotification()
+		case "shutdown":
+			l.handleShutdownRequest(out)
+		case "exit":
+			l.handleExitNotification()
 		}
 	}
 }
