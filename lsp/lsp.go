@@ -2,17 +2,12 @@ package lsp
 
 import (
 	"bufio"
-	"bytes"
-	"encoding/json/v2"
-	"errors"
+	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
-	"strconv"
+	"sync"
 
-	"github.com/elk-language/elk/ds"
-	"github.com/elk-language/elk/lsp/headers"
 	"github.com/elk-language/elk/lsp/types"
 )
 
@@ -26,7 +21,13 @@ const (
 )
 
 type lsp struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+
 	logger                                        *slog.Logger
+	writeChan                                     chan types.Type
+	mu                                            sync.Mutex
 	rootURI                                       string
 	positionEncoding                              types.PositionEncodingKind
 	state                                         lspState
@@ -59,12 +60,41 @@ type lsp struct {
 	diagnosticsMarkupMessageSupported             bool
 }
 
-func newLSP(logger *slog.Logger) *lsp {
+func newLSP(logger *slog.Logger, ctx context.Context, cancel context.CancelFunc) *lsp {
 	return &lsp{
+		ctx:                               ctx,
+		cancel:                            cancel,
 		logger:                            logger,
 		positionEncoding:                  types.PositionEncodingKindEnum.UTF16,
+		writeChan:                         make(chan types.Type, 50),
 		semanticTokensAugmentSyntaxTokens: true,
 	}
+}
+
+func (l *lsp) lock() {
+	l.mu.Lock()
+}
+
+func (l *lsp) unlock() {
+	l.mu.Unlock()
+}
+
+func (l *lsp) Go(fn func()) bool {
+	l.lock()
+	if l.state == lspStateShutdown {
+		l.unlock()
+		return false
+	}
+
+	l.wg.Add(1)
+	l.unlock()
+
+	go func() {
+		defer l.wg.Done()
+		fn()
+	}()
+
+	return true
 }
 
 func Start() {
@@ -74,128 +104,25 @@ func Start() {
 	}
 	defer logfile.Close()
 
+	ctx, cancel := context.WithCancel(context.Background())
 	lsp := newLSP(
 		slog.New(slog.NewTextHandler(logfile, &slog.HandlerOptions{})),
+		ctx,
+		cancel,
 	)
 
-	lsp.run()
-}
-
-func (l *lsp) run() {
-	l.serve(bufio.NewReader(os.Stdin), bufio.NewWriter(os.Stdout))
-}
-
-// serve reads framed LSP messages until the client closes the stream.
-func (l *lsp) serve(in *bufio.Reader, out *bufio.Writer) {
-	for {
-		msg, err := readMessage(in)
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return
-			}
-			l.logger.Error("failed to read LSP message", "err", err)
-			return
-		}
-
-		method, content, err := decodeMessageBase(msg)
-		if err != nil {
-			l.logger.Error("failed to decode LSP message", "err", err)
-			continue
-		}
-
-		l.logger.Info("received LSP message", "method", method, "bytes", len(content))
-
-		switch method {
-		case "initialize":
-			err = l.handleInitializeRequest(content, out)
-			if err != nil {
-				l.logger.Error("error handling initialize LSP request", "err", err)
-			}
-		case "initialized":
-			l.handleInitializedNotification()
-		case "shutdown":
-			l.handleShutdownRequest(out)
-		case "exit":
-			l.handleExitNotification()
-		}
-	}
-}
-
-func readMessage(in *bufio.Reader) ([]byte, error) {
-	messageBuff := make([]byte, 0, 20)
-	tmpBuf := make([]byte, 10)
-	var headerMap *headers.Headers
-
-headerLoop:
-	for {
-		bytesRead, err := in.Read(tmpBuf)
-		if err != nil {
-			return nil, err
-		}
-
-		messageBuff = append(messageBuff, tmpBuf[:bytesRead]...)
-		lexer := headers.NewLexer(messageBuff)
-		tokens := lexer.Lex()
-		if lexer.ReachedEnd() {
-			headerMap, err = headers.Parse(headers.NewSliceTokenProvider(tokens))
-			if err != nil {
-				return nil, err
-			}
-			messageBuff = messageBuff[lexer.Cursor():]
-			break headerLoop
-		}
-	}
-
-	strLength, ok := headerMap.GetOk("Content-Length")
-	if !ok {
-		return nil, errors.New("missing Content-Length header")
-	}
-
-	length, err := strconv.Atoi(strLength)
-	if err != nil {
-		return nil, err
-	}
-
-	tmpBuf = make([]byte, length-len(messageBuff))
-	_, err = io.ReadFull(in, tmpBuf)
-	if err != nil {
-		return nil, err
-	}
-
-	contentBuf := make([]byte, 0, length)
-	contentBuf = append(contentBuf, messageBuff...)
-	contentBuf = append(contentBuf, tmpBuf...)
-	return contentBuf, nil
-}
-
-const contentType = "application/vscode-jsonrpc; charset=utf-8"
-
-func buildHeaders(contentLength int) *headers.Headers {
-	return headers.New(
-		ds.MakePair("Content-Type", contentType),
-		ds.MakePair("Content-Length", strconv.Itoa(contentLength)),
+	lsp.run(
+		bufio.NewReader(os.Stdin),
+		bufio.NewWriter(os.Stdout),
 	)
 }
 
-func encodeMessage(msg types.Type) []byte {
-	encoded, err := json.Marshal(msg)
-	if err != nil {
-		panic(fmt.Sprintf("LSP message encoding error: %s", err))
-	}
+func (l *lsp) run(in *bufio.Reader, out *bufio.Writer) {
+	l.Go(func() {
+		l.workRead(in)
+	})
 
-	var buf bytes.Buffer
-	encodedHeaders := headers.Encode(buildHeaders(len(encoded)))
-	buf.Write(encodedHeaders)
-
-	return buf.Bytes()
-}
-
-func decodeMessageBase(content []byte) (string, []byte, error) {
-	var message types.MessageWithMethod
-	err := json.Unmarshal(content, &message)
-	if err != nil {
-		return "", nil, fmt.Errorf("message content decoding error: %w", err)
-	}
-
-	return message.Method, content, nil
+	l.Go(func() {
+		l.workWrite(out)
+	})
 }

@@ -4,6 +4,69 @@ type Type interface {
 	lspType()
 }
 
+type ReceivedMessage struct {
+	Base    *AbstractMessage
+	Content []byte
+}
+
+func NewReceivedMessage(base *AbstractMessage, content []byte) *ReceivedMessage {
+	return &ReceivedMessage{
+		Base:    base,
+		Content: content,
+	}
+}
+
+type AbstractMessage struct {
+	JSONRPC string `json:"jsonrpc"`
+
+	/**
+	 * The request id.
+	 */
+	ID *string `json:"id,omitempty"`
+
+	/**
+	 * The method to be invoked.
+	 */
+	Method *string `json:"method,omitempty"`
+
+	/**
+	 * The error object in case a request fails.
+	 */
+	Error *ResponseError `json:"error,omitempty"`
+}
+
+func (AbstractMessage) lspType() {}
+
+type MessageKind uint8
+
+var MessageKindEnum = struct {
+	Request      MessageKind
+	Response     MessageKind
+	Notification MessageKind
+	Invalid      MessageKind
+}{
+	Invalid:      0,
+	Request:      1,
+	Response:     2,
+	Notification: 3,
+}
+
+func (m *AbstractMessage) Kind() MessageKind {
+	if m.Method == nil {
+		if m.ID != nil {
+			return MessageKindEnum.Response
+		}
+
+		return MessageKindEnum.Invalid
+	}
+
+	if m.ID == nil {
+		return MessageKindEnum.Notification
+	}
+
+	return MessageKindEnum.Request
+}
+
 type Message struct {
 	JSONRPC string `json:"jsonrpc"`
 }
@@ -51,7 +114,7 @@ type ResponseError struct {
 	/**
 	 * A number indicating the error type that occurred.
 	 */
-	Code Integer `json:"code"`
+	Code ErrorCodes `json:"code"`
 
 	/**
 	 * A string providing a short description of the error.

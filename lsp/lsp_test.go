@@ -3,6 +3,7 @@ package lsp
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -22,8 +23,13 @@ func TestServeReadsMessages(t *testing.T) {
 	var output bytes.Buffer
 
 	var logs bytes.Buffer
-	server := newLSP(slog.New(slog.NewTextHandler(&logs, nil)))
-	server.serve(bufio.NewReader(&input), bufio.NewWriter(&output))
+	ctx, cancel := context.WithCancel(t.Context())
+	server := newLSP(
+		slog.New(slog.NewTextHandler(&logs, nil)),
+		ctx,
+		cancel,
+	)
+	server.run(bufio.NewReader(&input), bufio.NewWriter(&output))
 
 	text := logs.String()
 	for _, method := range []string{"initialized", "initialize"} {

@@ -1,21 +1,48 @@
 package lsp
 
 import (
-	"bufio"
 	"encoding/json/v2"
+	"fmt"
 	"slices"
 
 	"github.com/elk-language/elk/info"
 	"github.com/elk-language/elk/lsp/types"
 )
 
-func (l *lsp) handleInitializeRequest(content []byte, out *bufio.Writer) error {
+func (l *lsp) handleInitializeRequest(msg *types.ReceivedMessage) {
+	l.lock()
+	defer l.unlock()
+
+	if l.state != lspStateNew {
+		l.logger.Warn("invalid server state for initialize request", "state", l.state)
+
+		l.write(
+			buildErrorResponse(
+				*msg.Base.ID,
+				*msg.Base.Method,
+				types.ErrorCodesEnum.InvalidRequest,
+				"invalid server state for initialize",
+			),
+		)
+		return
+	}
+
 	l.state = lspStateInitialize
 
 	var request types.InitializeRequest
-	err := json.Unmarshal(content, &request)
+	err := json.Unmarshal(msg.Content, &request)
 	if err != nil {
-		return err
+		l.logger.Warn("invalid server state for initialize request", "state", l.state)
+
+		l.write(
+			buildErrorResponse(
+				*msg.Base.ID,
+				*msg.Base.Method,
+				types.ErrorCodesEnum.InvalidParams,
+				fmt.Sprintf("invalid initialize request structure: %s", err),
+			),
+		)
+		return
 	}
 
 	params := request.Params
@@ -149,14 +176,9 @@ func (l *lsp) handleInitializeRequest(content []byte, out *bufio.Writer) error {
 		}
 	}
 
+	l.logger.Info("saved client capabilities")
 	resp := l.buildInitializeResponse(request.ID)
-	respBytes := encodeMessage(resp)
-	_, err = out.Write(respBytes)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	l.write(resp)
 }
 
 func (l *lsp) buildInitializeResponse(reqId string) *types.InitializeResponse {
