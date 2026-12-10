@@ -843,7 +843,7 @@ func (e *Evaluator) completeConstant(doc goprompt.Document, name string, loc *po
 	var currentName string
 	currentName, startChar, endChar, _ = getCompletionStartAndEnd(doc, name, loc)
 
-	node, _ := e.ElkTypechecker.ASTCache.GetUnsafe(completionSourceName)
+	node := e.ElkTypechecker.ASTCache.Get(completionSourceName)
 	lspData := node.LSPData.(*checker.LSPData)
 	if lspData == nil {
 		return
@@ -876,7 +876,7 @@ func (e *Evaluator) completeConstantLookup(doc goprompt.Document, node *ast.Cons
 		return
 	}
 
-	program, _ := e.ElkTypechecker.ASTCache.GetUnsafe(completionSourceName)
+	program := e.ElkTypechecker.ASTCache.Get(completionSourceName)
 	lspData := program.LSPData.(*checker.LSPData)
 	if lspData == nil {
 		return
@@ -903,7 +903,7 @@ func (e *Evaluator) completeMethodLookup(doc goprompt.Document, node *ast.Method
 		return
 	}
 
-	program, _ := e.ElkTypechecker.ASTCache.GetUnsafe(completionSourceName)
+	program := e.ElkTypechecker.ASTCache.Get(completionSourceName)
 	lspData := program.LSPData.(*checker.LSPData)
 	if lspData == nil {
 		return
@@ -924,7 +924,7 @@ func (e *Evaluator) completeScopedMacroCall(doc goprompt.Document, node *ast.Sco
 		return
 	}
 
-	program, _ := e.ElkTypechecker.ASTCache.GetUnsafe(completionSourceName)
+	program := e.ElkTypechecker.ASTCache.Get(completionSourceName)
 	lspData := program.LSPData.(*checker.LSPData)
 	if lspData == nil {
 		return
@@ -946,7 +946,7 @@ func (e *Evaluator) completeFunction(doc goprompt.Document, nameNode ast.Identif
 		return
 	}
 
-	node, _ := e.ElkTypechecker.ASTCache.GetUnsafe(completionSourceName)
+	node := e.ElkTypechecker.ASTCache.Get(completionSourceName)
 	lspData := node.LSPData.(*checker.LSPData)
 	if lspData == nil {
 		return
@@ -967,7 +967,7 @@ func (e *Evaluator) completeLocalOrFunction(doc goprompt.Document, name string, 
 		return
 	}
 
-	node, _ := e.ElkTypechecker.ASTCache.GetUnsafe(completionSourceName)
+	node := e.ElkTypechecker.ASTCache.Get(completionSourceName)
 	lspData := node.LSPData.(*checker.LSPData)
 	if lspData == nil {
 		return

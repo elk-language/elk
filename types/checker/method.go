@@ -599,6 +599,7 @@ func (c *Checker) checkSignatureOfMethodSignatureDefinition(node *ast.MethodSign
 
 func (c *Checker) newMethodChecker(
 	lspData *LSPData,
+	diagnostics *diagnostic.SyncDiagnosticList,
 	funcName string,
 	constScopes []*constantScope,
 	methodScopes []*methodScope,
@@ -610,18 +611,19 @@ func (c *Checker) newMethodChecker(
 	loc *position.Location,
 ) *Checker {
 	checker := &Checker{
-		LSPData:        lspData,
-		runtimeEnv:     c.runtimeEnv,
-		Filename:       loc.FilePath,
-		mode:           mode,
-		phase:          methodCheckPhase,
-		selfType:       selfType,
-		returnType:     returnType,
-		throwType:      throwType,
-		constantScopes: constScopes,
-		methodScopes:   methodScopes,
-		Errors:         c.Errors,
-		flags:          c.flags,
+		GlobalData:         c.GlobalData,
+		LSPData:            lspData,
+		runtimeEnv:         c.runtimeEnv,
+		Filename:           loc.FilePath,
+		mode:               mode,
+		phase:              methodCheckPhase,
+		selfType:           selfType,
+		returnType:         returnType,
+		throwType:          throwType,
+		constantScopes:     constScopes,
+		methodScopes:       methodScopes,
+		currentDiagnostics: diagnostics,
+		flags:              c.flags,
 		localEnvs: []*localEnvironment{
 			newLocalEnvironment(nil, defaultLocalEnvType, loc.Span),
 		},
@@ -629,7 +631,7 @@ func (c *Checker) newMethodChecker(
 		methodCache:          concurrent.NewSlice[*types.Method](),
 		threadPool:           threadPool,
 	}
-	checker.compiler = compiler.CreateCompiler(funcName, c.compiler, checker, loc, c.Errors, c.IsREPL())
+	checker.compiler = compiler.CreateCompiler(funcName, c.compiler, checker, loc, c.currentDiagnostics, c.IsREPL())
 
 	return checker
 }
@@ -655,6 +657,7 @@ func (c *Checker) checkMethodPlaceholders() {
 
 type methodBodyCheckEntry struct {
 	lspData        *LSPData
+	diagnostics    *diagnostic.SyncDiagnosticList
 	method         *types.Method
 	constantScopes []*constantScope
 	methodScopes   []*methodScope
@@ -669,6 +672,7 @@ func (c *Checker) registerMethodBodyCheck(method *types.Method, node *ast.Method
 
 	c.methodBodyChecks = append(c.methodBodyChecks, methodBodyCheckEntry{
 		lspData:        c.LSPData,
+		diagnostics:    c.currentDiagnostics,
 		method:         method,
 		constantScopes: c.constantScopesCopyWithoutCache(),
 		methodScopes:   c.methodScopesCopyWithoutCache(),
@@ -697,6 +701,7 @@ func (c *Checker) checkMethodBodies() {
 
 			methodChecker := c.newMethodChecker(
 				methodCheck.lspData,
+				methodCheck.diagnostics,
 				elkName,
 				methodCheck.constantScopes,
 				methodCheck.methodScopes,
@@ -1653,9 +1658,9 @@ func (c *Checker) checkMethodArgumentsAndInferTypeArguments(
 		return method, posArgs, typeArgs
 	}
 
-	prevDiagnostics := c.Errors
+	prevDiagnostics := c.currentDiagnostics
 	tempDiagnostics := diagnostic.NewSyncDiagnosticList()
-	c.Errors = tempDiagnostics
+	c.currentDiagnostics = tempDiagnostics
 	for overload := range method.ReversedOverloads() {
 		tempDiagnostics.Clear()
 
@@ -1675,12 +1680,12 @@ func (c *Checker) checkMethodArgumentsAndInferTypeArguments(
 		)
 
 		if !tempDiagnostics.IsFailure() {
-			c.Errors = prevDiagnostics
+			c.currentDiagnostics = prevDiagnostics
 			return overload, posArgs, typeArgs
 		}
 	}
 
-	c.Errors = prevDiagnostics
+	c.currentDiagnostics = prevDiagnostics
 
 	errDetailsBuff := new(strings.Builder)
 

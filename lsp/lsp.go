@@ -27,6 +27,7 @@ type lsp struct {
 	wg     sync.WaitGroup
 	mu     sync.Mutex
 
+	fileGroups                                    []*fileGroup
 	checker                                       *checker.Checker
 	logger                                        *slog.Logger
 	tasksChan                                     chan task

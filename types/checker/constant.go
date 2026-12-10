@@ -7,6 +7,7 @@ import (
 	"github.com/elk-language/elk/lexer"
 	"github.com/elk-language/elk/parser/ast"
 	"github.com/elk-language/elk/position"
+	"github.com/elk-language/elk/position/diagnostic"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value/symbol"
 )
@@ -50,6 +51,7 @@ const (
 )
 
 type constantDefinitionCheck struct {
+	diagnostics       *diagnostic.SyncDiagnosticList
 	lspData           *LSPData
 	constName         symbol.Symbol
 	filename          string
@@ -63,6 +65,7 @@ type constantDefinitionCheck struct {
 
 func (c *Checker) registerConstantCheck(fullName string, constName symbol.Symbol, namespace types.Namespace, node *ast.ConstantDeclarationNode) {
 	c.constantChecks.m[fullName] = &constantDefinitionCheck{
+		diagnostics:    c.currentDiagnostics,
 		lspData:        c.LSPData,
 		constantScopes: c.constantScopesCopy(),
 		methodScopes:   c.methodScopesCopy(),
@@ -182,6 +185,7 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 // Check constant definitions
 func (c *Checker) checkConstants() {
 	prevFilename := c.Filename
+	prevDiagnostics := c.currentDiagnostics
 	prevConstScopes := c.constantScopes
 	prevMethodScopes := c.methodScopes
 	prevLSPData := c.LSPData
@@ -191,6 +195,7 @@ func (c *Checker) checkConstants() {
 	for _, constName := range c.constantChecks.order {
 		constCheck := c.constantChecks.m[constName]
 		c.Filename = constCheck.filename
+		c.currentDiagnostics = constCheck.diagnostics
 		c.LSPData = constCheck.lspData
 		c.constantScopes = constCheck.constantScopes
 		c.methodScopes = constCheck.methodScopes
@@ -200,6 +205,7 @@ func (c *Checker) checkConstants() {
 
 	c.phase = prevPhase
 	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
 	c.constantScopes = prevConstScopes
 	c.methodScopes = prevMethodScopes
 	c.LSPData = prevLSPData

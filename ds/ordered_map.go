@@ -153,6 +153,7 @@ func (m *OrderedMap[K, V]) removeFromOrder(key K) {
 	for i, k := range m.order {
 		if k == key {
 			m.order = append(m.order[:i], m.order[i+1:]...)
+			return
 		}
 	}
 }

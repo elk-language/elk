@@ -44,7 +44,7 @@ func L(span *position.Span) *position.Location {
 func parserTest(tc testCase, t *testing.T) {
 	t.Helper()
 	pp.ColoringEnabled = false
-	got, err := Parse("<main>", tc.input)
+	got := Parse("<main>", tc.input)
 
 	opts := comparer.Options()
 	if diff := cmp.Diff(tc.want, got, opts...); diff != "" {
@@ -53,6 +53,7 @@ func parserTest(tc testCase, t *testing.T) {
 		t.Fail()
 	}
 
+	err := got.Diagnostics.DiagnosticList
 	if diff := cmp.Diff(tc.err, err); diff != "" {
 		t.Log(pp.Sprint(err))
 		t.Log(diff)

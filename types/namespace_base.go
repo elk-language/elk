@@ -51,7 +51,7 @@ func (c *Constant) FullName() string {
 }
 
 func (c *Constant) Inspect() string {
-	return fmt.Sprintf("const %s: %s", c.FullName, Inspect(c.Type))
+	return fmt.Sprintf("const %s: %s", c.FullName(), Inspect(c.Type))
 }
 
 func (c *Constant) AllDeclarationFiles() iter.Seq[string] {

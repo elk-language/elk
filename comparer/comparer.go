@@ -118,5 +118,8 @@ func init() {
 		cmpopts.IgnoreFields(
 			ast.TypedNodeBase{}, "typ",
 		),
+		cmpopts.IgnoreFields(
+			ast.ProgramNode{}, "Diagnostics",
+		),
 	)
 }

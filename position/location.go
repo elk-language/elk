@@ -1,12 +1,15 @@
 package position
 
 import (
+	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/cespare/xxhash/v2"
+	"github.com/elk-language/elk/ds"
 	"github.com/elk-language/elk/env"
 	"github.com/elk-language/elk/lexer/colorizer"
 	"github.com/fatih/color"
@@ -63,6 +66,8 @@ type Location struct {
 	Parent   *Location
 }
 
+var _ ds.Hashable = &Location{}
+
 var DefaultLocation = NewLocation("<main>", DefaultSpan)
 var ZeroLocation = NewLocation("", ZeroSpan)
 
@@ -86,6 +91,47 @@ func (l *Location) NewLocationFromEnd() *Location {
 		),
 		FilePath: l.FilePath,
 	}
+}
+
+func (l *Location) HashUint64() uint64 {
+	h := xxhash.New()
+	b := make([]byte, 8)
+
+	h.WriteString(l.FilePath)
+
+	binary.LittleEndian.PutUint64(b, l.Span.HashUint64())
+	h.Write(b)
+
+	if l.Parent != nil {
+		binary.LittleEndian.PutUint64(b, l.Parent.HashUint64())
+		h.Write(b)
+	}
+
+	return h.Sum64()
+}
+
+func (l *Location) EqualAny(other any) bool {
+	o, ok := other.(*Location)
+	if !ok {
+		return false
+	}
+
+	if l.FilePath != o.FilePath {
+		return false
+	}
+
+	if !l.Span.EqualAny(o.Span) {
+		return false
+	}
+
+	if (l.Parent == nil || o.Parent == nil) && l.Parent != o.Parent {
+		return false
+	}
+	if l.Parent != nil && !l.Parent.EqualAny(o.Parent) {
+		return false
+	}
+
+	return true
 }
 
 // Create a new location with a given position.

@@ -7,6 +7,7 @@ import (
 	"github.com/elk-language/elk/lexer"
 	"github.com/elk-language/elk/parser/ast"
 	"github.com/elk-language/elk/position"
+	"github.com/elk-language/elk/position/diagnostic"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value/symbol"
 )
@@ -55,14 +56,16 @@ func newTypeDefinitionChecks() *typeDefinitionChecks {
 }
 
 type typeDefinitionCheckEntry struct {
+	diagnostics    *diagnostic.SyncDiagnosticList
 	filename       string
 	constantScopes []*constantScope
 	node           ast.ExpressionNode
 	isNative       bool
 }
 
-func newTypeDefinitionCheckEntry(filename string, constScopes []*constantScope, node ast.ExpressionNode, isNative bool) *typeDefinitionCheckEntry {
+func newTypeDefinitionCheckEntry(diagnostics *diagnostic.SyncDiagnosticList, filename string, constScopes []*constantScope, node ast.ExpressionNode, isNative bool) *typeDefinitionCheckEntry {
 	return &typeDefinitionCheckEntry{
+		diagnostics:    diagnostics,
 		filename:       filename,
 		constantScopes: constScopes,
 		node:           node,
@@ -102,6 +105,7 @@ func (c *Checker) registerNamespaceDeclarationCheck(name string, node ast.Expres
 		name,
 		typ,
 		newTypeDefinitionCheckEntry(
+			c.currentDiagnostics,
 			c.Filename,
 			c.constantScopesCopy(),
 			node,
@@ -157,6 +161,7 @@ func (c *Checker) registerNamedTypeCheck(node *ast.TypeDefinitionNode) {
 		namedType.Name,
 		namedType,
 		newTypeDefinitionCheckEntry(
+			c.currentDiagnostics,
 			c.Filename,
 			c.constantScopesCopy(),
 			node,
@@ -197,6 +202,7 @@ func (c *Checker) registerGenericNamedTypeCheck(node *ast.GenericTypeDefinitionN
 		namedType.Name,
 		namedType,
 		newTypeDefinitionCheckEntry(
+			c.currentDiagnostics,
 			c.Filename,
 			c.constantScopesCopyWithoutCache(),
 			node,
@@ -316,10 +322,12 @@ func (c *Checker) checkTypeDefinitionForMacros(typedefCheck *typeDefinitionCheck
 
 	typedefCheck.state = CHECKING_MACRO_TYPEDEF
 
-	oldFilename := c.Filename
-	oldConstantScopes := c.constantScopes
+	prevFilename := c.Filename
+	prevDiagnostics := c.currentDiagnostics
+	prevConstantScopes := c.constantScopes
 	for _, entry := range typedefCheck.entries {
 		c.Filename = entry.filename
+		c.currentDiagnostics = entry.diagnostics
 		c.constantScopes = entry.constantScopes
 		switch n := entry.node.(type) {
 		case *ast.IncludeExpressionNode:
@@ -330,8 +338,9 @@ func (c *Checker) checkTypeDefinitionForMacros(typedefCheck *typeDefinitionCheck
 			c.checkSuperclassForMacro(n)
 		}
 	}
-	c.Filename = oldFilename
-	c.constantScopes = oldConstantScopes
+	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
+	c.constantScopes = prevConstantScopes
 
 	typedefCheck.state = CHECKED_MACRO_TYPEDEF
 	return true
@@ -369,13 +378,15 @@ func (c *Checker) checkTypeDefinition(typedefCheck *typeDefinitionCheck, locatio
 
 	typedefCheck.state = CHECKING_TYPEDEF
 
-	oldFilename := c.Filename
-	oldConstantScopes := c.constantScopes
+	prevFilename := c.Filename
+	prevDiagnostics := c.currentDiagnostics
+	prevConstantScopes := c.constantScopes
 
 	c.removeTemporaryParents(typedefCheck.typ)
 
 	for _, entry := range typedefCheck.entries {
 		c.Filename = entry.filename
+		c.currentDiagnostics = entry.diagnostics
 		c.constantScopes = entry.constantScopes
 		switch n := entry.node.(type) {
 		case *ast.TypeDefinitionNode:
@@ -402,8 +413,9 @@ func (c *Checker) checkTypeDefinition(typedefCheck *typeDefinitionCheck, locatio
 			c.checkExtendWhere(n)
 		}
 	}
-	c.Filename = oldFilename
-	c.constantScopes = oldConstantScopes
+	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
+	c.constantScopes = prevConstantScopes
 
 	typedefCheck.state = CHECKED_TYPEDEF
 	return true

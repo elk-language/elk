@@ -1,5 +1,12 @@
 package position
 
+import (
+	"encoding/binary"
+
+	"github.com/cespare/xxhash/v2"
+	"github.com/elk-language/elk/ds"
+)
+
 // Represents something that contains a span.
 type SpanInterface interface {
 	Span() *Span
@@ -12,11 +19,39 @@ type Span struct {
 	EndPos   *Position
 }
 
+var _ ds.Hashable = &Span{}
+
 func (s *Span) Copy() *Span {
 	return &Span{
 		StartPos: s.StartPos,
 		EndPos:   s.EndPos,
 	}
+}
+
+func (s *Span) HashUint64() uint64 {
+	h := xxhash.New()
+	b := make([]byte, 8)
+
+	binary.LittleEndian.PutUint64(b, s.StartPos.HashUint64())
+	h.Write(b)
+
+	binary.LittleEndian.PutUint64(b, s.EndPos.HashUint64())
+	h.Write(b)
+
+	return h.Sum64()
+}
+
+func (s *Span) EqualAny(other any) bool {
+	o, ok := other.(*Span)
+	if !ok {
+		return false
+	}
+
+	if !s.StartPos.EqualAny(o.StartPos) || !s.EndPos.EqualAny(o.EndPos) {
+		return false
+	}
+
+	return true
 }
 
 // Create a new Span.

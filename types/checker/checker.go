@@ -38,7 +38,8 @@ import (
 
 // Check the types of Elk source code ang generate bytecode
 func CheckSource(sourceName string, source string, globalEnv *types.GlobalEnvironment, flags bitfield.BitField32, threadPool *vm.ThreadPool) (*vm.BytecodeFunction, diagnostic.DiagnosticList) {
-	ast, err := parser.Parse(sourceName, source)
+	ast := parser.Parse(sourceName, source)
+	err := ast.Diagnostics.DiagnosticList
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +49,8 @@ func CheckSource(sourceName string, source string, globalEnv *types.GlobalEnviro
 
 // Check the types of Elk source code and generate Go source
 func CheckSourceNative(sourceName string, source string, globalEnv *types.GlobalEnvironment, flags bitfield.BitField32, output io.Writer, threadPool *vm.ThreadPool) (*compiler.GoCompiler, diagnostic.DiagnosticList) {
-	ast, err := parser.Parse(sourceName, source)
+	ast := parser.Parse(sourceName, source)
+	err := ast.Diagnostics.DiagnosticList
 	if err != nil {
 		return nil, err
 	}
@@ -61,9 +63,9 @@ func CheckAST(sourceName string, ast *ast.ProgramNode, globalEnv *types.GlobalEn
 	checker := newChecker(sourceName, globalEnv, flags, nil, threadPool, false)
 	cmp := checker.CheckProgram(ast)
 	if cmp == nil {
-		return nil, checker.Errors.DiagnosticList
+		return nil, checker.currentDiagnostics.DiagnosticList
 	}
-	return cmp.Bytecode(), checker.Errors.DiagnosticList
+	return cmp.Bytecode(), checker.currentDiagnostics.DiagnosticList
 }
 
 // Check the types of an Elk AST and generate Go source
@@ -71,30 +73,30 @@ func CheckASTNative(sourceName string, ast *ast.ProgramNode, globalEnv *types.Gl
 	checker := newChecker(sourceName, globalEnv, bitfield.BitField32FromBitFlag(flags.ToBitFlag()|GoCompilerFlag), output, threadPool, false)
 	cmp := checker.CheckProgram(ast)
 	if cmp == nil {
-		return nil, checker.Errors.DiagnosticList
+		return nil, checker.currentDiagnostics.DiagnosticList
 	}
 
-	return cmp.(*compiler.GoCompiler), checker.Errors.DiagnosticList
+	return cmp.(*compiler.GoCompiler), checker.currentDiagnostics.DiagnosticList
 }
 
 // Check the types of an Elk file and generate bytecode
 func CheckFile(fileName string, globalEnv *types.GlobalEnvironment, flags bitfield.BitField32, threadPool *vm.ThreadPool) (*vm.BytecodeFunction, diagnostic.DiagnosticList) {
 	checker := newChecker(fileName, globalEnv, flags, nil, threadPool, false)
-	cmp := checker.checkFile(fileName)
+	cmp := checker.CheckFile(fileName)
 	if cmp == nil {
-		return nil, checker.Errors.DiagnosticList
+		return nil, checker.currentDiagnostics.DiagnosticList
 	}
-	return cmp.Bytecode(), checker.Errors.DiagnosticList
+	return cmp.Bytecode(), checker.currentDiagnostics.DiagnosticList
 }
 
 // Check the types of an Elk file and generate Go source
 func CheckFileNative(fileName string, globalEnv *types.GlobalEnvironment, flags bitfield.BitField32, output io.Writer, threadPool *vm.ThreadPool) (*compiler.GoCompiler, diagnostic.DiagnosticList) {
 	checker := newChecker(fileName, globalEnv, bitfield.BitField32FromBitFlag(GoCompilerFlag|flags.ToBitFlag()), output, threadPool, false)
-	cmp := checker.checkFile(fileName)
+	cmp := checker.CheckFile(fileName)
 	if cmp == nil {
-		return nil, checker.Errors.DiagnosticList
+		return nil, checker.currentDiagnostics.DiagnosticList
 	}
-	return cmp.(*compiler.GoCompiler), checker.Errors.DiagnosticList
+	return cmp.(*compiler.GoCompiler), checker.currentDiagnostics.DiagnosticList
 }
 
 func I(typ types.Type) string {
@@ -162,10 +164,11 @@ const (
 
 // Holds the state of the type checking process
 type Checker struct {
-	Filename                   string                                    // name of the current source file
-	Errors                     *diagnostic.SyncDiagnosticList            // list of typechecking errors
-	ASTCache                   *concurrent.Map[string, *ast.ProgramNode] // stores the ASTs of parsed source code files
+	*GlobalData
+	Filename                   string // name of the current source file
 	LSPData                    *LSPData
+	globalDiagnostics          *diagnostic.SyncDiagnosticList // initial, global typechecking error list
+	currentDiagnostics         *diagnostic.SyncDiagnosticList // list of typechecking errors for the current file
 	runtimeEnv                 *types.GlobalEnvironment
 	macroEnv                   *types.GlobalEnvironment
 	returnType                 types.Type
@@ -203,18 +206,21 @@ type Checker struct {
 
 // Instantiate a new Checker instance.
 func newChecker(filename string, globalEnv *types.GlobalEnvironment, flags bitfield.BitField32, output io.Writer, threadPool *vm.ThreadPool, macro bool) *Checker {
+	diagnostics := diagnostic.NewSyncDiagnosticList()
+	globalData := NewGlobalData(NewDefaultASTCache())
 	c := &Checker{
-		Filename:   filename,
-		returnType: types.Void{},
-		throwType:  types.Never{},
-		mode:       topLevelMode,
-		Errors:     new(diagnostic.SyncDiagnosticList),
+		Filename:           filename,
+		returnType:         types.Void{},
+		throwType:          types.Never{},
+		mode:               topLevelMode,
+		globalDiagnostics:  diagnostics,
+		currentDiagnostics: diagnostics,
 		localEnvs: []*localEnvironment{
 			newLocalEnvironment(nil, defaultLocalEnvType, nil),
 		},
 		typeDefinitionChecks: newTypeDefinitionChecks(),
 		constantChecks:       newConstantDefinitionChecks(),
-		ASTCache:             concurrent.NewMap[string, *ast.ProgramNode](),
+		GlobalData:           globalData,
 		signatureChecks:      ds.NewOrderedMap[string, *[]signatureCheckEntry](),
 		methodCache:          concurrent.NewSlice[*types.Method](),
 		extensions:           concurrent.NewSlice[*ext.Extension](),
@@ -253,6 +259,32 @@ func NewWithFlags(flags bitfield.BitField32) *Checker {
 
 func NewMacroChecker() *Checker {
 	return newChecker("", nil, bitfield.BitField32{}, nil, vm.DefaultThreadPool, true)
+}
+
+// Checks whether any failures have been reported
+func (c *Checker) IsFailure() bool {
+	return c.state.Get() == FailureState
+}
+
+// Creates a list of diagnostics from all analysed files
+func (c *Checker) AllDiagnostics() diagnostic.DiagnosticList {
+	var list diagnostic.DiagnosticList
+
+	for _, diagnostic := range c.globalDiagnostics.DiagnosticList {
+		list = append(list, diagnostic)
+	}
+
+	for _, node := range c.ASTCache.All() {
+		if node.Diagnostics == nil {
+			continue
+		}
+
+		for _, diagnostic := range node.Diagnostics.DiagnosticList {
+			list = append(list, diagnostic)
+		}
+	}
+
+	return list
 }
 
 func (c *Checker) SelfType() types.Type {
@@ -429,7 +461,8 @@ func (c *Checker) setInferClosureThrowType(val bool) {
 
 // Used in the REPL to typecheck and compile the input
 func (c *Checker) CheckSourceREPL(sourceName string, source string, prepend []ast.StatementNode) (compiler.Compiler, diagnostic.DiagnosticList) {
-	ast, err := parser.Parse(sourceName, source)
+	ast := parser.Parse(sourceName, source)
+	err := ast.Diagnostics.DiagnosticList
 	if err != nil {
 		return nil, err
 	}
@@ -442,7 +475,7 @@ func (c *Checker) CheckSourceREPL(sourceName string, source string, prepend []as
 
 // Used in the REPL to typecheck the input for autocomplete
 func (c *Checker) CheckSourceREPLAutocomplete(sourceName string, source string, prepend []ast.StatementNode) (*ast.ProgramNode, *ast.ProgramNode) {
-	parsedNode, _ := parser.Parse(sourceName, source)
+	parsedNode := parser.Parse(sourceName, source)
 
 	checkedNode := ast.DeepCopyGeneric(parsedNode)
 	if len(prepend) > 0 {
@@ -453,10 +486,18 @@ func (c *Checker) CheckSourceREPLAutocomplete(sourceName string, source string, 
 	return parsedNode, checkedNode
 }
 
+func (c *Checker) AddAST(sourceName string, node *ast.ProgramNode) {
+	if node.Diagnostics.IsFailure() {
+		c.state.Set(FailureState)
+	}
+
+	c.ASTCache.Set(sourceName, node)
+}
+
 // Used in the REPL to typecheck and compile the input
 func (c *Checker) CheckProgramREPL(sourceName string, node *ast.ProgramNode) (compiler.Compiler, diagnostic.DiagnosticList) {
 	node.LSPData = NewLSPData()
-	c.ASTCache.Set(sourceName, node)
+	c.AddAST(sourceName, node)
 
 	// copy the global environment (classes, modules, mixins, methods, constants etc)
 	// to restore it in case of errors
@@ -466,15 +507,18 @@ func (c *Checker) CheckProgramREPL(sourceName string, node *ast.ProgramNode) (co
 	methodScopesCopy := c.deepCopyMethodScopes(c.runtimeEnv, envCopy)
 	c.methodScopesCopyCache = nil
 	c.constantScopesCopyCache = nil
+	prevDiagnostics := c.currentDiagnostics
 
 	c.Filename = sourceName
+	c.currentDiagnostics = node.Diagnostics
 	c.methodBodyChecks = nil
 	c.macroChecks = nil
 	c.signatureChecks = ds.NewOrderedMap[string, *[]signatureCheckEntry]()
 	c.setDefinedMacros(false)
 	compiler := c.CheckProgram(node)
+	c.currentDiagnostics = prevDiagnostics
 
-	if c.Errors.IsFailure() {
+	if c.IsFailure() {
 		// restore the previous global environment if the code
 		// did not compile
 		c.setRuntimeGlobalEnv(envCopy)
@@ -484,21 +528,22 @@ func (c *Checker) CheckProgramREPL(sourceName string, node *ast.ProgramNode) (co
 	}
 
 	if compiler == nil {
-		return nil, c.Errors.DiagnosticList
+		return nil, c.AllDiagnostics()
 	}
-	return compiler, c.Errors.DiagnosticList
+	return compiler, c.AllDiagnostics()
 }
 
 // Used in the REPL to typecheck the input for autocomplete
 func (c *Checker) CheckProgramREPLAutocomplete(sourceName string, node *ast.ProgramNode) diagnostic.DiagnosticList {
 	c.SetREPLAutocomplete(true)
 	node.LSPData = NewLSPData()
-	c.ASTCache.Set(sourceName, node)
+	c.AddAST(sourceName, node)
 
 	origEnv := c.runtimeEnv
 	origLocalEnv := c.localEnvs
 	origConstantScopes := c.constantScopes
 	origMethodScopes := c.methodScopes
+	origDiagnostics := c.currentDiagnostics
 
 	// copy the global environment (classes, modules, mixins, methods, constants etc)
 	// to restore it in case of errors
@@ -515,6 +560,7 @@ func (c *Checker) CheckProgramREPLAutocomplete(sourceName string, node *ast.Prog
 	c.methodScopes = methodScopesCopy
 
 	c.Filename = sourceName
+	c.currentDiagnostics = node.Diagnostics
 	c.methodBodyChecks = nil
 	c.macroChecks = nil
 	c.signatureChecks = ds.NewOrderedMap[string, *[]signatureCheckEntry]()
@@ -526,12 +572,13 @@ func (c *Checker) CheckProgramREPLAutocomplete(sourceName string, node *ast.Prog
 	c.localEnvs = origLocalEnv
 	c.constantScopes = origConstantScopes
 	c.methodScopes = origMethodScopes
+	c.currentDiagnostics = origDiagnostics
 	c.methodScopesCopyCache = nil
 	c.constantScopesCopyCache = nil
 
 	c.SetREPLAutocomplete(false)
 
-	return c.Errors.DiagnosticList
+	return c.AllDiagnostics()
 }
 
 // Used in the REPL to typecheck and compile the input to bytecode
@@ -557,7 +604,8 @@ func (c *Checker) CheckSourceREPLNative(sourceName string, source string, output
 
 // Used to typecheck and compile breakpoint code
 func (c *Checker) CheckBreakpointSource(sourceName string, source string, prepend []ast.StatementNode) (*vm.BytecodeFunction, diagnostic.DiagnosticList) {
-	ast, err := parser.Parse(sourceName, source)
+	ast := parser.Parse(sourceName, source)
+	err := ast.Diagnostics.DiagnosticList
 	if err != nil {
 		return nil, err
 	}
@@ -565,27 +613,31 @@ func (c *Checker) CheckBreakpointSource(sourceName string, source string, prepen
 		ast.Body = append(prepend, ast.Body...)
 	}
 
-	c.ASTCache.Set(sourceName, ast)
 	return c.CheckBreakpointNode(sourceName, ast)
 }
 
 func (c *Checker) CheckBreakpointNode(sourceName string, node *ast.ProgramNode) (*vm.BytecodeFunction, diagnostic.DiagnosticList) {
+	c.AddAST(sourceName, node)
+
 	// to restore it in case of errors
 	localEnvsCopy := deepCloneLocalEnvsForBreakpoint(c.localEnvs)
+	prevDiagnostics := c.currentDiagnostics
 
 	c.Filename = sourceName
+	c.currentDiagnostics = node.Diagnostics
 	c.checkBreakpointProgram(node)
 
-	if c.Errors.IsFailure() {
+	if c.IsFailure() {
 		// restore the previous local environment if the code
 		// did not compile
 		c.localEnvs = localEnvsCopy
 	}
 
+	c.currentDiagnostics = prevDiagnostics
 	comp := c.compiler.(*compiler.BytecodeCompiler)
 	fn := comp.Bytecode()
 	comp.ResetBreakpoint()
-	return fn, c.Errors.DiagnosticList
+	return fn, c.AllDiagnostics()
 }
 
 func (c *Checker) setRuntimeGlobalEnv(newEnv *types.GlobalEnvironment) {
@@ -767,7 +819,7 @@ func (c *Checker) CheckProgram(node *ast.ProgramNode) compiler.Compiler {
 	c.phase = expressionPhase
 	c.checkExpressionsInFile(c.Filename, node)
 
-	if c.Errors.IsFailure() {
+	if c.IsFailure() {
 		node.State = ast.FAILED_CHECK
 	}
 	if !c.shouldCompile() {
@@ -787,7 +839,7 @@ func (c *Checker) checkBreakpointProgram(node *ast.ProgramNode) compiler.Compile
 }
 
 func (c *Checker) CheckMacroExpression(node ast.ExpressionNode) *compiler.BytecodeCompiler {
-	compiler := compiler.CreateBytecodeCompiler(nil, c, node.Location(), c.Errors, c.IsREPL())
+	compiler := compiler.CreateBytecodeCompiler(nil, c, node.Location(), c.currentDiagnostics, c.IsREPL())
 	c.compiler = compiler
 
 	node = c.checkExpression(node)
@@ -805,16 +857,16 @@ func (c *Checker) compileMethods(methodCompiler compiler.Compiler, offset int, l
 
 // Whether the typechecker should compile the checked code
 func (c *Checker) shouldCompile() bool {
-	return !c.IsHeader() && !c.IsREPLAutocomplete() && c.compiler != nil && !c.Errors.IsFailure()
+	return !c.IsHeader() && !c.IsREPLAutocomplete() && !c.IsLSP() && c.compiler != nil && !c.IsFailure()
 }
 
 func (c *Checker) shouldCompileMacro() bool {
-	return !c.IsHeader() && c.macroCompiler != nil && !c.Errors.IsFailure()
+	return !c.IsHeader() && c.macroCompiler != nil && !c.IsFailure()
 }
 
 // Create a new compiler that will define all methods
 func (c *Checker) initMethodCompiler(location *position.Location) (compiler.Compiler, int) {
-	if c.IsHeader() || c.IsREPLAutocomplete() || c.Errors.IsFailure() {
+	if c.IsHeader() || c.IsREPLAutocomplete() || c.IsFailure() {
 		return nil, 0
 	}
 	return c.compiler.InitMethodCompiler(location)
@@ -835,7 +887,7 @@ func (c *Checker) initMacroCompiler(location *position.Location) {
 		return
 	}
 
-	c.macroCompiler = compiler.CreateBytecodeCompiler(nil, c, location, c.Errors, c.IsREPL())
+	c.macroCompiler = compiler.CreateBytecodeCompiler(nil, c, location, c.currentDiagnostics, c.IsREPL())
 }
 
 // Create a new compiler and emit bytecode
@@ -848,11 +900,11 @@ func (c *Checker) initGlobalEnvCompiler(location *position.Location) {
 	parent := c.compiler
 	var mainCompiler compiler.Compiler
 	if parent != nil {
-		mainCompiler = parent.CreateMainCompiler(c, location, c.Errors, c.output, c.IsREPL(), c.HasMeasureTime())
+		mainCompiler = parent.CreateMainCompiler(c, location, c.currentDiagnostics, c.output, c.IsREPL(), c.HasMeasureTime())
 	} else if c.flags.HasFlag(GoCompilerFlag) {
-		mainCompiler = compiler.CreateGoCompiler(nil, c, location, c.Errors, c.output, c.HasMeasureTime(), c.InTestSuite())
+		mainCompiler = compiler.CreateGoCompiler(nil, c, location, c.currentDiagnostics, c.output, c.HasMeasureTime(), c.InTestSuite())
 	} else {
-		mainCompiler = compiler.CreateBytecodeCompiler(nil, c, location, c.Errors, c.IsREPL())
+		mainCompiler = compiler.CreateBytecodeCompiler(nil, c, location, c.currentDiagnostics, c.IsREPL())
 	}
 	mainCompiler.InitMainCompiler(c.extensions.Slice)
 	c.compiler = mainCompiler.InitGlobalEnv()
@@ -897,7 +949,7 @@ func (c *Checker) checkClassesWithIvars(loc *position.Location) {
 	c.namespacesWithIvars = nil
 }
 
-func (c *Checker) checkFile(filename string) compiler.Compiler {
+func (c *Checker) CheckFile(filename string) compiler.Compiler {
 	bytes, err := os.ReadFile(filename)
 	if err != nil {
 		c.addFailure(
@@ -910,13 +962,12 @@ func (c *Checker) checkFile(filename string) compiler.Compiler {
 	}
 
 	source := string(bytes)
-	ast, errList := parser.Parse(filename, source)
-	if errList != nil {
-		c.Errors.DiagnosticList.Append(errList...)
-		return nil
+	node := parser.Parse(filename, source)
+	if c.IsLSP() {
+		node.LSPData = NewLSPData()
 	}
 
-	return c.CheckProgram(ast)
+	return c.CheckProgram(node)
 }
 
 func (c *Checker) setIsHeaderForPath(filePath string) {
@@ -936,8 +987,8 @@ func (c *Checker) setIsHeaderForPath(filePath string) {
 func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node *ast.ProgramNode) {
 	node.State = ast.CHECKING_NAMESPACES
 	for _, importPath := range node.ImportPaths {
-		importedAst, ok := c.ASTCache.GetUnsafe(importPath)
-		if !ok {
+		importedAst := c.ASTCache.Get(importPath)
+		if importedAst == nil {
 			continue
 		}
 		switch importedAst.State {
@@ -950,8 +1001,10 @@ func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node
 	prevFilename := c.Filename
 	prevIsHeader := c.IsHeader()
 	prevLSPData := c.LSPData
+	prevDiagnostics := c.currentDiagnostics
 
 	c.Filename = filename
+	c.currentDiagnostics = node.Diagnostics
 	c.setIsHeaderForPath(filename)
 	if node.LSPData != nil {
 		c.LSPData = node.LSPData.(*LSPData)
@@ -960,6 +1013,7 @@ func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node
 	c.hoistNamespaceDefinitionsAndMacros(node.Body)
 
 	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
 	c.SetHeader(prevIsHeader)
 	c.LSPData = prevLSPData
 	c.runtimeEnv.Init = false
@@ -974,8 +1028,8 @@ func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node
 func (c *Checker) hoistMethodDefinitionsInFile(filename string, node *ast.ProgramNode) {
 	node.State = ast.CHECKING_METHODS
 	for _, importPath := range node.ImportPaths {
-		importedAst, ok := c.ASTCache.GetUnsafe(importPath)
-		if !ok {
+		importedAst := c.ASTCache.Get(importPath)
+		if importedAst == nil {
 			continue
 		}
 		switch importedAst.State {
@@ -987,10 +1041,12 @@ func (c *Checker) hoistMethodDefinitionsInFile(filename string, node *ast.Progra
 
 	c.resetRuntimeScopes()
 	prevFilename := c.Filename
+	prevDiagnostics := c.currentDiagnostics
 	prevIsHeader := c.IsHeader()
 	prevLSPData := c.LSPData
 
 	c.Filename = filename
+	c.currentDiagnostics = node.Diagnostics
 	c.setIsHeaderForPath(filename)
 	if node.LSPData != nil {
 		c.LSPData = node.LSPData.(*LSPData)
@@ -999,6 +1055,7 @@ func (c *Checker) hoistMethodDefinitionsInFile(filename string, node *ast.Progra
 	c.hoistMethodDefinitions(node.Body)
 
 	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
 	c.SetHeader(prevIsHeader)
 	c.LSPData = prevLSPData
 	c.runtimeEnv.Init = false
@@ -1011,8 +1068,8 @@ func (c *Checker) checkExpressionsInFile(filename string, node *ast.ProgramNode)
 	node.State = ast.CHECKING_EXPRESSIONS
 
 	for _, importPath := range node.ImportPaths {
-		importedAst, ok := c.ASTCache.GetUnsafe(importPath)
-		if !ok {
+		importedAst := c.ASTCache.Get(importPath)
+		if importedAst == nil {
 			continue
 		}
 		switch importedAst.State {
@@ -1041,6 +1098,9 @@ func (c *Checker) checkExpressionsInFile(filename string, node *ast.ProgramNode)
 	prevFilename := c.Filename
 	c.Filename = filename
 
+	prevDiagnostics := c.currentDiagnostics
+	c.currentDiagnostics = node.Diagnostics
+
 	prevHasDefer := c.hasDefer()
 	c.setHasDefer(false)
 
@@ -1067,12 +1127,13 @@ func (c *Checker) checkExpressionsInFile(filename string, node *ast.ProgramNode)
 		c.compiler.CompileExpressionsInFile(node)
 	}
 	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
 	c.setHasDefer(prevHasDefer)
 	c.LSPData = prevLSPData
 }
 
 func (c *Checker) checkImportsForFile(fileName string, program *ast.ProgramNode, wg *sync.WaitGroup) {
-	c.ASTCache.Set(fileName, program)
+	c.AddAST(fileName, program)
 
 	// Add using Std::Test::* and using Std::Test::Assertions::*
 	if strings.HasSuffix(fileName, ".test") {
@@ -1145,39 +1206,28 @@ func (c *Checker) checkImportPaths(importPaths []string, wg *sync.WaitGroup, loc
 
 func (c *Checker) checkImportPath(importPath string, wg *sync.WaitGroup, loc *position.Location, builtin bool) {
 	wg.Go(func() {
-		_, ok := c.ASTCache.Get(importPath)
-		if ok {
-			return
-		}
-		bytes, err := os.ReadFile(importPath)
+		node, new, err := c.ASTCache.GetParse(importPath)
 		if err != nil {
 			c.addFailure(
-				fmt.Sprintf(
-					"cannot read file: %s (%s)",
-					importPath,
-					err,
-				),
+				err.Error(),
 				loc,
 			)
 			return
 		}
-
-		ast, errList := parser.Parse(importPath, string(bytes))
-		if errList != nil {
-			c.Errors.JoinErrList(errList)
+		if !new {
 			return
 		}
 
-		ast.IsBuiltin = builtin
+		node.IsBuiltin = builtin
 		if c.IsLSP() {
-			ast.LSPData = NewLSPData()
+			node.LSPData = NewLSPData()
 		}
-		c.checkImportsForFile(importPath, ast, wg)
+		c.checkImportsForFile(importPath, node, wg)
 	})
 }
 
 func (c *Checker) resolveImportPath(importPath string, checkedFileName string, loc *position.Location) []string {
-	if isLibPath(importPath) {
+	if IsLibPath(importPath) {
 		shortPath := importPath
 		// library
 		importPath = filepath.Join(env.ELKPATH, "lib", importPath)
@@ -1253,7 +1303,12 @@ func (c *Checker) setMode(mode mode) {
 }
 
 func (c *Checker) ClearErrors() {
-	c.Errors = new(diagnostic.SyncDiagnosticList)
+	c.globalDiagnostics = diagnostic.NewSyncDiagnosticList()
+	c.currentDiagnostics = c.globalDiagnostics
+
+	for _, node := range c.ASTCache.All() {
+		node.Diagnostics.Clear()
+	}
 }
 
 // Create a new location struct with the given position.
@@ -3202,7 +3257,7 @@ func checkIntCollectionLiteralNode(c *Checker, collectionType types.Namespace, e
 			largestElement = val
 		}
 	}
-	if c.Errors.IsFailure() {
+	if c.IsFailure() {
 		return types.Untyped{}
 	}
 
@@ -6937,19 +6992,11 @@ func (c *Checker) addFailureWithLocation(message string, loc *position.Location)
 	if c.isReadonly() {
 		return
 	}
-	c.Errors.AddFailure(
+
+	c.state.Set(FailureState)
+	c.currentDiagnostics.AddFailure(
 		message,
 		loc,
-	)
-}
-
-func (c *Checker) addWarning(message string, location *position.Location) {
-	if !env.ELKWARN || c.isReadonly() || location == nil {
-		return
-	}
-	c.Errors.AddWarning(
-		message,
-		location,
 	)
 }
 
@@ -6957,7 +7004,19 @@ func (c *Checker) addFailure(message string, location *position.Location) {
 	if c.isReadonly() || location == nil {
 		return
 	}
-	c.Errors.AddFailure(
+
+	c.state.Set(FailureState)
+	c.currentDiagnostics.AddFailure(
+		message,
+		location,
+	)
+}
+
+func (c *Checker) addWarning(message string, location *position.Location) {
+	if !env.ELKWARN || c.isReadonly() || location == nil {
+		return
+	}
+	c.currentDiagnostics.AddWarning(
 		message,
 		location,
 	)
@@ -10036,8 +10095,8 @@ func (c *Checker) hoistInterfaceDeclarationWithFunc(node *ast.InterfaceDeclarati
 }
 
 func (c *Checker) ExtractTopLevelUsingFromFile(fileName string) ([]*ast.UsingExpressionNode, bool) {
-	node, ok := c.ASTCache.Get(fileName)
-	if !ok {
+	node := c.ASTCache.Get(fileName)
+	if node == nil {
 		return nil, false
 	}
 
@@ -10422,8 +10481,31 @@ func (c *Checker) checkUsingAllEntryNode(node *ast.UsingAllEntryNode) *ast.Using
 	return node
 }
 
-func isLibPath(path string) bool {
+func IsLibPath(path string) bool {
 	return !strings.HasPrefix(path, ".") && !strings.HasPrefix(path, "/")
+}
+
+func PathHasGlob(pattern string) bool {
+	escaped := false
+
+	for _, r := range pattern {
+		if escaped {
+			escaped = false
+			continue
+		}
+
+		if r == '\\' {
+			escaped = true
+			continue
+		}
+
+		switch r {
+		case '*', '?', '[', '{':
+			return true
+		}
+	}
+
+	return false
 }
 
 func (c *Checker) checkImport(node *ast.ImportStatementNode, checkedFileName string) {

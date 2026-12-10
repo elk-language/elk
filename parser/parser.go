@@ -58,7 +58,7 @@ func New(sourceName string, source string) *Parser {
 
 // Parse the given source code and return an Abstract Syntax Tree.
 // Main entry point to the parser.
-func Parse(sourceName string, source string) (*ast.ProgramNode, diagnostic.DiagnosticList) {
+func Parse(sourceName string, source string) *ast.ProgramNode {
 	return New(sourceName, source).Parse()
 }
 
@@ -108,13 +108,15 @@ func (p *Parser) ShouldIndent() bool {
 }
 
 // Start the parsing process from the top.
-func (p *Parser) Parse() (*ast.ProgramNode, diagnostic.DiagnosticList) {
+func (p *Parser) Parse() *ast.ProgramNode {
 	p.reset()
 
 	p.advance() // populate thirdLookahead
 	p.advance() // populate secondLookahead
 	p.advance() // populate lookahead
-	return p.program(), p.diagnostics
+	node := p.program()
+	node.Diagnostics.DiagnosticList = p.diagnostics
+	return node
 }
 
 func (p *Parser) reset() {

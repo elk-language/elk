@@ -10,6 +10,7 @@ import (
 	"github.com/elk-language/elk/lexer"
 	"github.com/elk-language/elk/parser/ast"
 	"github.com/elk-language/elk/position"
+	"github.com/elk-language/elk/position/diagnostic"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value"
 	"github.com/elk-language/elk/value/macros"
@@ -52,8 +53,8 @@ func (c *Checker) RegisterMacroAppendExpression(loc *position.Location, key stri
 func (c *Checker) expandTopLevelMacrosInFile(filename string, node *ast.ProgramNode) {
 	node.State = ast.EXPANDING_TOP_LEVEL_MACROS
 	for _, importPath := range node.ImportPaths {
-		importedAst, ok := c.ASTCache.GetUnsafe(importPath)
-		if !ok {
+		importedAst := c.ASTCache.Get(importPath)
+		if importedAst == nil {
 			continue
 		}
 		switch importedAst.State {
@@ -64,11 +65,13 @@ func (c *Checker) expandTopLevelMacrosInFile(filename string, node *ast.ProgramN
 	}
 
 	prevFilename := c.Filename
+	prevDiagnostics := c.currentDiagnostics
 	prevIsHeader := c.IsHeader()
 	prevLSPData := c.LSPData
 	c.resetRuntimeScopes()
 
 	c.Filename = filename
+	c.currentDiagnostics = node.Diagnostics
 	c.setIsHeaderForPath(filename)
 	if node.LSPData != nil {
 		c.LSPData = node.LSPData.(*LSPData)
@@ -79,6 +82,7 @@ func (c *Checker) expandTopLevelMacrosInFile(filename string, node *ast.ProgramN
 	node.Body = c.expandTopLevelMacroAppendExpressions(node.Body, node.Location().NewLocationFromEnd())
 
 	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
 	c.SetHeader(prevIsHeader)
 	c.LSPData = prevLSPData
 
@@ -433,7 +437,7 @@ func (c *Checker) expandMacro(macro *types.Method, kind ast.MacroKind, posArgs [
 	}
 	c.checkCanAssign(macro.ReturnType, expectedReturnType, loc)
 
-	if c.Errors.IsFailure() {
+	if c.IsFailure() {
 		return nil
 	}
 
@@ -866,20 +870,22 @@ func (c *Checker) hoistMacroDefinition(node *ast.MacroDefinitionNode) {
 
 	macro.Node = node
 	node.SetType(macro)
-	c.registerMacroCheck(c.LSPData, macro, node)
+	c.registerMacroCheck(macro, node)
 }
 
 type macroCheckEntry struct {
-	lspData *LSPData
-	macro   *types.Method
-	node    *ast.MacroDefinitionNode
+	diagnostics *diagnostic.SyncDiagnosticList
+	lspData     *LSPData
+	macro       *types.Method
+	node        *ast.MacroDefinitionNode
 }
 
-func (c *Checker) registerMacroCheck(lspData *LSPData, macro *types.Method, node *ast.MacroDefinitionNode) {
+func (c *Checker) registerMacroCheck(macro *types.Method, node *ast.MacroDefinitionNode) {
 	c.macroChecks = append(c.macroChecks, macroCheckEntry{
-		lspData: lspData,
-		macro:   macro,
-		node:    node,
+		lspData:     c.LSPData,
+		diagnostics: c.currentDiagnostics,
+		macro:       macro,
+		node:        node,
 	})
 }
 
@@ -893,6 +899,7 @@ func (c *Checker) checkMacros() {
 			node := macroCheck.node
 			macroChecker := c.newMacroChecker(
 				macroCheck.lspData,
+				macroCheck.diagnostics,
 				node.Location().FilePath,
 				c.StdMacro().Singleton(),
 				macro.ReturnType,
@@ -910,6 +917,7 @@ func (c *Checker) checkMacros() {
 
 func (c *Checker) newMacroChecker(
 	lspData *LSPData,
+	diagnostics *diagnostic.SyncDiagnosticList,
 	filename string,
 	selfType,
 	returnType,
@@ -919,16 +927,17 @@ func (c *Checker) newMacroChecker(
 	loc *position.Location,
 ) *Checker {
 	checker := &Checker{
-		runtimeEnv: c.runtimeEnv,
-		Filename:   filename,
-		mode:       mode,
-		phase:      methodCheckPhase,
-		selfType:   selfType,
-		returnType: returnType,
-		throwType:  throwType,
-		LSPData:    lspData,
-		Errors:     c.Errors,
-		flags:      c.flags,
+		GlobalData:         c.GlobalData,
+		runtimeEnv:         c.runtimeEnv,
+		Filename:           filename,
+		mode:               mode,
+		phase:              methodCheckPhase,
+		selfType:           selfType,
+		returnType:         returnType,
+		throwType:          throwType,
+		LSPData:            lspData,
+		currentDiagnostics: diagnostics,
+		flags:              c.flags,
 		localEnvs: []*localEnvironment{
 			newLocalEnvironment(nil, defaultLocalEnvType, loc.Span),
 		},
@@ -937,7 +946,7 @@ func (c *Checker) newMacroChecker(
 		threadPool:           threadPool,
 	}
 	checker.setMacroGlobalEnv(c.macroEnv)
-	checker.macroCompiler = compiler.CreateBytecodeCompiler(nil, checker, loc, c.Errors, c.IsREPL())
+	checker.macroCompiler = compiler.CreateBytecodeCompiler(nil, checker, loc, c.currentDiagnostics, c.IsREPL())
 
 	return checker
 }
@@ -1319,7 +1328,7 @@ func (c *Checker) checkReceiverlessMacroCallNodeForPattern(node *ast.Receiverles
 func CompileNode(node ast.ExpressionNode) (*vm.BytecodeFunction, value.Value) {
 	typechecker := NewMacroChecker()
 	compiler := typechecker.CheckMacroExpression(node)
-	dl := &typechecker.Errors.DiagnosticList
+	dl := &typechecker.currentDiagnostics.DiagnosticList
 	if dl.IsFailure() {
 		err := value.NewObject(
 			value.ObjectWithClass(value.ElkTypeCheckerErrorClass),

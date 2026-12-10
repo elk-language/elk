@@ -212,7 +212,7 @@ func (l *LSPData) GetFunctionCompletions(checker *Checker, name string, byteOffs
 			label := methodNameString + "()"
 			identifier := methodNameString
 			value := methodNameString
-			doc := fmt.Sprintf("`%s` %s", types.Inspect(method), method.DocComment)
+			doc := fmt.Sprintf("`%s` %s", types.Inspect(method), method.DocComment())
 			result = append(result, &Completion{
 				Label:       label,
 				Identifier:  identifier,
@@ -244,7 +244,7 @@ func (l *LSPData) GetFunctionCompletions(checker *Checker, name string, byteOffs
 			label := methodNameString + "()"
 			identifier := methodNameString
 			value := methodNameString[:len(methodNameString)-1]
-			doc := fmt.Sprintf("`%s` %s", types.Inspect(method), method.DocComment)
+			doc := fmt.Sprintf("`%s` %s", types.Inspect(method), method.DocComment())
 			result = append(result, &Completion{
 				Label:       label,
 				Identifier:  identifier,
@@ -384,7 +384,7 @@ func (c *Checker) GetMethodCompletions(receiverType types.Type, name string) []*
 			}
 			doc = docBuf.String()
 		} else {
-			doc = fmt.Sprintf("`%s` %s", types.Inspect(method), method.DocComment)
+			doc = fmt.Sprintf("`%s` %s", types.Inspect(method), method.DocComment())
 		}
 
 		var label string
@@ -424,7 +424,7 @@ func (c *Checker) GetScopedMacroCompletions(namespaceNode ast.ExpressionNode, na
 	namespaceConstant, _ := c.resolveConstant(namespaceNode)
 	defer c.ClearErrors()
 
-	if c.Errors.IsFailure() {
+	if c.IsFailure() {
 		return nil
 	}
 	if namespaceConstant == nil {
@@ -451,7 +451,7 @@ func (c *Checker) GetScopedMacroCompletions(namespaceNode ast.ExpressionNode, na
 		}
 
 		methodNameString := name.String()
-		doc := fmt.Sprintf("`%s` %s", types.Inspect(method), method.DocComment)
+		doc := fmt.Sprintf("`%s` %s", types.Inspect(method), method.DocComment())
 		label := methodNameString + "()"
 		identifier := methodNameString
 		value := methodNameString[:len(methodNameString)-1]
@@ -480,7 +480,7 @@ func (c *Checker) GetConstantLookupCompletions(namespaceNode ast.ExpressionNode,
 	namespaceConstant, _ := c.resolveConstantSubtype(namespaceNode)
 	defer c.ClearErrors()
 
-	if c.Errors.IsFailure() {
+	if c.IsFailure() {
 		return nil
 	}
 	if namespaceConstant == nil {

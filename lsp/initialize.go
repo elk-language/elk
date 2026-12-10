@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/info"
 	"github.com/elk-language/elk/lsp/schema"
 	"github.com/elk-language/elk/types/checker"
@@ -187,11 +188,11 @@ func (l *lsp) handleInitializeRequest(msg *schema.ReceivedMessage) {
 func (l *lsp) buildInitializeResponse(reqId string) *schema.InitializeResponse {
 	return &schema.InitializeResponse{
 		JSONRPC: "2.0",
-		ID:      new(reqId),
+		ID:      &reqId,
 		Result: schema.InitializeResult{
 			ServerInfo: &schema.ServerInfo{
 				Name:    "elk",
-				Version: new(info.Version),
+				Version: &info.Version,
 			},
 			Capabilities: schema.ServerCapabilities{
 				PositionEncoding: &l.positionEncoding,
@@ -206,5 +207,10 @@ func (l *lsp) addInitTypecheckTask() {
 }
 
 func (l *lsp) initTypecheck() {
-	l.checker = checker.New
+	typechecker := checker.NewWithFlags(
+		bitfield.BitField32FromBitFlag(checker.LSPFlag),
+	)
+	l.checker = typechecker
+
+	// typechecker.CheckFile()
 }
