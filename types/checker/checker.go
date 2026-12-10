@@ -63,9 +63,9 @@ func CheckAST(sourceName string, ast *ast.ProgramNode, globalEnv *types.GlobalEn
 	checker := newChecker(sourceName, globalEnv, flags, nil, threadPool, false)
 	cmp := checker.CheckProgram(ast)
 	if cmp == nil {
-		return nil, checker.currentDiagnostics.DiagnosticList
+		return nil, checker.AllDiagnostics()
 	}
-	return cmp.Bytecode(), checker.currentDiagnostics.DiagnosticList
+	return cmp.Bytecode(), checker.AllDiagnostics()
 }
 
 // Check the types of an Elk AST and generate Go source
@@ -73,10 +73,10 @@ func CheckASTNative(sourceName string, ast *ast.ProgramNode, globalEnv *types.Gl
 	checker := newChecker(sourceName, globalEnv, bitfield.BitField32FromBitFlag(flags.ToBitFlag()|GoCompilerFlag), output, threadPool, false)
 	cmp := checker.CheckProgram(ast)
 	if cmp == nil {
-		return nil, checker.currentDiagnostics.DiagnosticList
+		return nil, checker.AllDiagnostics()
 	}
 
-	return cmp.(*compiler.GoCompiler), checker.currentDiagnostics.DiagnosticList
+	return cmp.(*compiler.GoCompiler), checker.AllDiagnostics()
 }
 
 // Check the types of an Elk file and generate bytecode
@@ -84,9 +84,9 @@ func CheckFile(fileName string, globalEnv *types.GlobalEnvironment, flags bitfie
 	checker := newChecker(fileName, globalEnv, flags, nil, threadPool, false)
 	cmp := checker.CheckFile(fileName)
 	if cmp == nil {
-		return nil, checker.currentDiagnostics.DiagnosticList
+		return nil, checker.AllDiagnostics()
 	}
-	return cmp.Bytecode(), checker.currentDiagnostics.DiagnosticList
+	return cmp.Bytecode(), checker.AllDiagnostics()
 }
 
 // Check the types of an Elk file and generate Go source
@@ -94,9 +94,9 @@ func CheckFileNative(fileName string, globalEnv *types.GlobalEnvironment, flags 
 	checker := newChecker(fileName, globalEnv, bitfield.BitField32FromBitFlag(GoCompilerFlag|flags.ToBitFlag()), output, threadPool, false)
 	cmp := checker.CheckFile(fileName)
 	if cmp == nil {
-		return nil, checker.currentDiagnostics.DiagnosticList
+		return nil, checker.AllDiagnostics()
 	}
-	return cmp.(*compiler.GoCompiler), checker.currentDiagnostics.DiagnosticList
+	return cmp.(*compiler.GoCompiler), checker.AllDiagnostics()
 }
 
 func I(typ types.Type) string {
