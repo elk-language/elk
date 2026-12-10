@@ -380,7 +380,7 @@ func methodConstructorArguments(buffer *bytes.Buffer, methodName symbol.Symbol, 
 	fmt.Fprintf(
 		buffer,
 		"%q, 0",
-		method.DocComment,
+		method.DocComment(),
 	)
 
 	if method.IsAbstract() {
@@ -899,7 +899,7 @@ func typeToCode(typ types.Type, init bool) string {
 		fmt.Fprintf(
 			buff,
 			"NewCallableWithMethod(%q, 0",
-			t.Body.DocComment,
+			t.Body.DocComment(),
 		)
 
 		if t.Body.IsAbstract() {

@@ -1,10 +1,10 @@
 package lsp
 
 import (
-	"github.com/elk-language/elk/lsp/types"
+	"github.com/elk-language/elk/lsp/schema"
 )
 
-func (l *lsp) handleNotification(msg *types.ReceivedMessage) {
+func (l *lsp) handleNotification(msg *schema.ReceivedMessage) {
 	method := *msg.Base.Method
 	switch method {
 	case "initialized":

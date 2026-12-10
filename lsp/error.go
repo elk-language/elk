@@ -1,14 +1,14 @@
 package lsp
 
 import (
-	"github.com/elk-language/elk/lsp/types"
+	"github.com/elk-language/elk/lsp/schema"
 )
 
-func buildErrorResponse(reqId string, method string, code types.ErrorCodes, message string) *types.ResponseMessage {
-	return &types.ResponseMessage{
+func buildErrorResponse(reqId string, method string, code schema.ErrorCodes, message string) *schema.ResponseMessage {
+	return &schema.ResponseMessage{
 		JSONRPC: "2.0",
 		ID:      new(reqId),
-		Error: &types.ResponseError{
+		Error: &schema.ResponseError{
 			Code:    code,
 			Message: message,
 		},

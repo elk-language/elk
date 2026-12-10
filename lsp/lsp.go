@@ -8,7 +8,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/elk-language/elk/lsp/types"
+	"github.com/elk-language/elk/lsp/schema"
+	"github.com/elk-language/elk/types/checker"
 )
 
 type lspState uint8
@@ -24,12 +25,13 @@ type lsp struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+	mu     sync.Mutex
 
+	checker                                       *checker.Checker
 	logger                                        *slog.Logger
-	writeChan                                     chan types.Type
-	mu                                            sync.Mutex
+	tasksChan                                     chan task
 	rootURI                                       string
-	positionEncoding                              types.PositionEncodingKind
+	positionEncoding                              schema.PositionEncodingKind
 	state                                         lspState
 	workDoneProgressSupported                     bool
 	showDocumentSupported                         bool
@@ -65,8 +67,8 @@ func newLSP(logger *slog.Logger, ctx context.Context, cancel context.CancelFunc)
 		ctx:                               ctx,
 		cancel:                            cancel,
 		logger:                            logger,
-		positionEncoding:                  types.PositionEncodingKindEnum.UTF16,
-		writeChan:                         make(chan types.Type, 50),
+		positionEncoding:                  schema.PositionEncodingKindEnum.UTF16,
+		tasksChan:                         make(chan task, 50),
 		semanticTokensAugmentSyntaxTokens: true,
 	}
 }
@@ -123,6 +125,6 @@ func (l *lsp) run(in *bufio.Reader, out *bufio.Writer) {
 	})
 
 	l.Go(func() {
-		l.workWrite(out)
+		l.workTasks(out)
 	})
 }

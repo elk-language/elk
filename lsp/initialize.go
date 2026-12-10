@@ -6,21 +6,22 @@ import (
 	"slices"
 
 	"github.com/elk-language/elk/info"
-	"github.com/elk-language/elk/lsp/types"
+	"github.com/elk-language/elk/lsp/schema"
+	"github.com/elk-language/elk/types/checker"
 )
 
-func (l *lsp) handleInitializeRequest(msg *types.ReceivedMessage) {
+func (l *lsp) handleInitializeRequest(msg *schema.ReceivedMessage) {
 	l.lock()
 	defer l.unlock()
 
 	if l.state != lspStateNew {
 		l.logger.Warn("invalid server state for initialize request", "state", l.state)
 
-		l.write(
+		l.addWriteMessageTask(
 			buildErrorResponse(
 				*msg.Base.ID,
 				*msg.Base.Method,
-				types.ErrorCodesEnum.InvalidRequest,
+				schema.ErrorCodesEnum.InvalidRequest,
 				"invalid server state for initialize",
 			),
 		)
@@ -29,16 +30,16 @@ func (l *lsp) handleInitializeRequest(msg *types.ReceivedMessage) {
 
 	l.state = lspStateInitialize
 
-	var request types.InitializeRequest
+	var request schema.InitializeRequest
 	err := json.Unmarshal(msg.Content, &request)
 	if err != nil {
 		l.logger.Warn("invalid server state for initialize request", "state", l.state)
 
-		l.write(
+		l.addWriteMessageTask(
 			buildErrorResponse(
 				*msg.Base.ID,
 				*msg.Base.Method,
-				types.ErrorCodesEnum.InvalidParams,
+				schema.ErrorCodesEnum.InvalidParams,
 				fmt.Sprintf("invalid initialize request structure: %s", err),
 			),
 		)
@@ -54,8 +55,8 @@ func (l *lsp) handleInitializeRequest(msg *types.ReceivedMessage) {
 
 	clientCapabilities := params.Capabilities
 	if general := clientCapabilities.General; general != nil {
-		if slices.Contains(general.PositionEncodings, types.PositionEncodingKindEnum.UTF8) {
-			l.positionEncoding = types.PositionEncodingKindEnum.UTF8
+		if slices.Contains(general.PositionEncodings, schema.PositionEncodingKindEnum.UTF8) {
+			l.positionEncoding = schema.PositionEncodingKindEnum.UTF8
 		}
 	}
 
@@ -177,23 +178,33 @@ func (l *lsp) handleInitializeRequest(msg *types.ReceivedMessage) {
 	}
 
 	l.logger.Info("saved client capabilities")
+
 	resp := l.buildInitializeResponse(request.ID)
-	l.write(resp)
+	l.addWriteMessageTask(resp)
+	l.addInitTypecheckTask()
 }
 
-func (l *lsp) buildInitializeResponse(reqId string) *types.InitializeResponse {
-	return &types.InitializeResponse{
+func (l *lsp) buildInitializeResponse(reqId string) *schema.InitializeResponse {
+	return &schema.InitializeResponse{
 		JSONRPC: "2.0",
 		ID:      new(reqId),
-		Result: types.InitializeResult{
-			ServerInfo: &types.ServerInfo{
+		Result: schema.InitializeResult{
+			ServerInfo: &schema.ServerInfo{
 				Name:    "elk",
 				Version: new(info.Version),
 			},
-			Capabilities: types.ServerCapabilities{
+			Capabilities: schema.ServerCapabilities{
 				PositionEncoding: &l.positionEncoding,
-				TextDocumentSync: &types.TextDocumentSyncKindEnum.Incremental,
+				TextDocumentSync: &schema.TextDocumentSyncKindEnum.Incremental,
 			},
 		},
 	}
+}
+
+func (l *lsp) addInitTypecheckTask() {
+	l.addTask(initTypecheckTask{})
+}
+
+func (l *lsp) initTypecheck() {
+	l.checker = checker.New
 }

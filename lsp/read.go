@@ -9,7 +9,7 @@ import (
 	"strconv"
 
 	"github.com/elk-language/elk/lsp/headers"
-	"github.com/elk-language/elk/lsp/types"
+	"github.com/elk-language/elk/lsp/schema"
 )
 
 func (l *lsp) workRead(in *bufio.Reader) {
@@ -41,14 +41,14 @@ func (l *lsp) workRead(in *bufio.Reader) {
 	}
 }
 
-func decodeReceivedMessage(content []byte) (*types.ReceivedMessage, error) {
-	var message types.AbstractMessage
+func decodeReceivedMessage(content []byte) (*schema.ReceivedMessage, error) {
+	var message schema.AbstractMessage
 	err := json.Unmarshal(content, &message)
 	if err != nil {
 		return nil, fmt.Errorf("message content decoding error: %w", err)
 	}
 
-	return types.NewReceivedMessage(
+	return schema.NewReceivedMessage(
 		&message,
 		content,
 	), nil

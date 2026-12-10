@@ -3,10 +3,10 @@ package lsp
 import (
 	"os"
 
-	"github.com/elk-language/elk/lsp/types"
+	"github.com/elk-language/elk/lsp/schema"
 )
 
-func (l *lsp) handleShutdownRequest(msg *types.ReceivedMessage) {
+func (l *lsp) handleShutdownRequest(msg *schema.ReceivedMessage) {
 	l.lock()
 
 	id := *msg.Base.ID
@@ -19,11 +19,11 @@ func (l *lsp) handleShutdownRequest(msg *types.ReceivedMessage) {
 
 		l.logger.Error("tried to shutdown before initialized")
 
-		l.write(
+		l.addWriteMessageTask(
 			buildErrorResponse(
 				id,
 				method,
-				types.ErrorCodesEnum.ServerNotInitialized,
+				schema.ErrorCodesEnum.ServerNotInitialized,
 				"tried to shutdown before the server was initialized",
 			),
 		)
@@ -33,11 +33,11 @@ func (l *lsp) handleShutdownRequest(msg *types.ReceivedMessage) {
 
 		l.logger.Error("unexpected LSP server state", "expected", "initialized", "got", l.state)
 
-		l.write(
+		l.addWriteMessageTask(
 			buildErrorResponse(
 				id,
 				method,
-				types.ErrorCodesEnum.InvalidRequest,
+				schema.ErrorCodesEnum.InvalidRequest,
 				"invalid server state for shutdown",
 			),
 		)
@@ -52,13 +52,13 @@ func (l *lsp) handleShutdownRequest(msg *types.ReceivedMessage) {
 	l.wg.Wait()
 	l.unlock()
 
-	l.write(
+	l.addWriteMessageTask(
 		buildShutdownResponse(id),
 	)
 }
 
-func buildShutdownResponse(id string) *types.ResponseMessage {
-	return &types.ResponseMessage{
+func buildShutdownResponse(id string) *schema.ResponseMessage {
+	return &schema.ResponseMessage{
 		JSONRPC: "2.0",
 		ID:      new(id),
 	}

@@ -3,10 +3,10 @@ package lsp
 import (
 	"fmt"
 
-	"github.com/elk-language/elk/lsp/types"
+	"github.com/elk-language/elk/lsp/schema"
 )
 
-func (l *lsp) handleRequest(msg *types.ReceivedMessage) {
+func (l *lsp) handleRequest(msg *schema.ReceivedMessage) {
 	switch *msg.Base.Method {
 	case "initialize":
 		l.handleInitializeRequest(msg)
@@ -17,17 +17,17 @@ func (l *lsp) handleRequest(msg *types.ReceivedMessage) {
 	}
 }
 
-func (l *lsp) handleUnknownRequest(msg *types.ReceivedMessage) {
+func (l *lsp) handleUnknownRequest(msg *schema.ReceivedMessage) {
 	id := *msg.Base.ID
 	method := *msg.Base.Method
 
 	l.logger.Warn("received unknown request", "method", method)
 
-	l.write(
+	l.addWriteMessageTask(
 		buildErrorResponse(
 			id,
 			method,
-			types.ErrorCodesEnum.MethodNotFound,
+			schema.ErrorCodesEnum.MethodNotFound,
 			fmt.Sprintf("method `%s` cannot be handled by this server", method),
 		),
 	)

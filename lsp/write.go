@@ -9,20 +9,14 @@ import (
 
 	"github.com/elk-language/elk/ds"
 	"github.com/elk-language/elk/lsp/headers"
-	"github.com/elk-language/elk/lsp/types"
+	"github.com/elk-language/elk/lsp/schema"
 )
 
-func (l *lsp) write(msg types.Type) {
-	l.writeChan <- msg
-}
-
-func (l *lsp) workWrite(out *bufio.Writer) {
-	for msg := range l.writeChan {
-		msgBytes := encodeMessage(msg)
-		_, err := out.Write(msgBytes)
-		if err != nil {
-			l.logger.Error("LSP message write error", "err", err)
-		}
+func (l *lsp) writeMessage(out *bufio.Writer, msg schema.Type) {
+	msgBytes := encodeMessage(msg)
+	_, err := out.Write(msgBytes)
+	if err != nil {
+		l.logger.Error("LSP message write error", "err", err)
 	}
 }
 
@@ -35,7 +29,7 @@ func buildHeaders(contentLength int) *headers.Headers {
 	)
 }
 
-func encodeMessage(msg types.Type) []byte {
+func encodeMessage(msg schema.Type) []byte {
 	encoded, err := json.Marshal(msg)
 	if err != nil {
 		panic(fmt.Sprintf("LSP message encoding error: %s", err))
