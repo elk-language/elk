@@ -440,8 +440,8 @@ func TestClass(t *testing.T) {
 				end
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(83, 6, 14), P(85, 6, 16)), "cannot include mixin with instance variables `Foo` in primitive `Bar`"),
 				diagnostic.NewFailure(L("<main>", P(124, 9, 24), P(127, 9, 27)), "cannot use instance variables in this context"),
+				diagnostic.NewFailure(L("<main>", P(83, 6, 14), P(85, 6, 16)), "cannot include mixin with instance variables `Foo` in primitive `Bar`"),
 			},
 		},
 		"include mixin with immutable instance variables in immutable class": {

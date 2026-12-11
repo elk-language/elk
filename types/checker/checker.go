@@ -40,7 +40,7 @@ import (
 func CheckSource(sourceName string, source string, globalEnv *types.GlobalEnvironment, flags bitfield.BitField32, threadPool *vm.ThreadPool) (*vm.BytecodeFunction, diagnostic.DiagnosticList) {
 	ast := parser.Parse(sourceName, source)
 	err := ast.Diagnostics.DiagnosticList
-	if err != nil {
+	if len(err) > 0 {
 		return nil, err
 	}
 
@@ -51,7 +51,7 @@ func CheckSource(sourceName string, source string, globalEnv *types.GlobalEnviro
 func CheckSourceNative(sourceName string, source string, globalEnv *types.GlobalEnvironment, flags bitfield.BitField32, output io.Writer, threadPool *vm.ThreadPool) (*compiler.GoCompiler, diagnostic.DiagnosticList) {
 	ast := parser.Parse(sourceName, source)
 	err := ast.Diagnostics.DiagnosticList
-	if err != nil {
+	if len(err) > 0 {
 		return nil, err
 	}
 
@@ -136,7 +136,8 @@ const (
 	HeaderFlag    bitfield.BitFlag32 = 1 << iota // whether the currently checked file is an Elk header file `.elh`
 	TestSuiteFlag                                // the checked code is part of a test suite
 	TestFileFlag                                 // the checked code is a test file
-	LSPFlag                                      // gather additional data for the LSP
+	LSPFlag                                      // the typechecker is used by an LSP
+	LSPDataFlag                                  // gather additional data for the LSP
 	GoCompilerFlag
 	BuiltinImportsProcessedFlag // indicates that builtin imports do not need to be processed
 	MeasureTimeFlag
@@ -150,6 +151,7 @@ const (
 	replAutocompleteFlag     // indicates the typechecker is used for autocomplete in the REPL
 	hasDeferFlag             // indicates that defer is used in the current context eg. a function
 	readonlyTypecheckingFlag // indicates that no state of the typechecker should be modified during typechecking
+	ignoreFailureFlag        // dont change the state of the typechecker to failure on fail diagnostics
 )
 
 type phase uint8
@@ -343,6 +345,18 @@ func (c *Checker) SetLSP(val bool) {
 	}
 }
 
+func (c *Checker) HasLSPData() bool {
+	return c.flags.HasFlag(LSPDataFlag)
+}
+
+func (c *Checker) SetHasLSPData(val bool) {
+	if val {
+		c.flags.SetFlag(LSPDataFlag)
+	} else {
+		c.flags.UnsetFlag(LSPDataFlag)
+	}
+}
+
 func (c *Checker) hasDefer() bool {
 	return c.flags.HasFlag(hasDeferFlag)
 }
@@ -364,6 +378,18 @@ func (c *Checker) SetBuiltinImportsProcessed(val bool) {
 		c.flags.SetFlag(BuiltinImportsProcessedFlag)
 	} else {
 		c.flags.UnsetFlag(BuiltinImportsProcessedFlag)
+	}
+}
+
+func (c *Checker) ignoresFailure() bool {
+	return c.flags.HasFlag(ignoreFailureFlag)
+}
+
+func (c *Checker) setIgnoresFailure(val bool) {
+	if val {
+		c.flags.SetFlag(ignoreFailureFlag)
+	} else {
+		c.flags.UnsetFlag(ignoreFailureFlag)
 	}
 }
 
@@ -463,7 +489,7 @@ func (c *Checker) setInferClosureThrowType(val bool) {
 func (c *Checker) CheckSourceREPL(sourceName string, source string, prepend []ast.StatementNode) (compiler.Compiler, diagnostic.DiagnosticList) {
 	ast := parser.Parse(sourceName, source)
 	err := ast.Diagnostics.DiagnosticList
-	if err != nil {
+	if len(err) > 0 {
 		return nil, err
 	}
 	if len(prepend) > 0 {
@@ -893,7 +919,7 @@ func (c *Checker) initMacroCompiler(location *position.Location) {
 // Create a new compiler and emit bytecode
 // that creates all classes/mixins/modules/interfaces
 func (c *Checker) initGlobalEnvCompiler(location *position.Location) {
-	if c.IsHeader() || c.IsREPLAutocomplete() {
+	if c.IsHeader() || c.IsREPLAutocomplete() || c.IsLSP() {
 		return
 	}
 
@@ -963,7 +989,7 @@ func (c *Checker) CheckFile(filename string) compiler.Compiler {
 
 	source := string(bytes)
 	node := parser.Parse(filename, source)
-	if c.IsLSP() {
+	if c.HasLSPData() {
 		node.LSPData = NewLSPData()
 	}
 
@@ -1219,7 +1245,7 @@ func (c *Checker) checkImportPath(importPath string, wg *sync.WaitGroup, loc *po
 		}
 
 		node.IsBuiltin = builtin
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			node.LSPData = NewLSPData()
 		}
 		c.checkImportsForFile(importPath, node, wg)
@@ -2691,7 +2717,7 @@ func (c *Checker) checkModifierInRecord(node *ast.ModifierNode) (keyType, valueT
 	case token.UNLESS:
 		return c.checkRecordUnlessModifier(node)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil
 		}
 		panic(fmt.Sprintf("invalid collection modifier: %#v", node.Modifier))
@@ -2719,7 +2745,7 @@ func (c *Checker) checkRecordIfElseModifier(node *ast.ModifierIfElseNode) (keyTy
 		l.Value = c.checkExpression(l.Value)
 		thenValueType = c.TypeOf(l.Value)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil
 		}
 		panic(fmt.Sprintf("invalid record element node: %#v", node.ThenExpression))
@@ -2742,7 +2768,7 @@ func (c *Checker) checkRecordIfElseModifier(node *ast.ModifierIfElseNode) (keyTy
 		l.Value = c.checkExpression(l.Value)
 		elseValueType = c.TypeOf(l.Value)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil
 		}
 		panic(fmt.Sprintf("invalid record element node: %#v", node.ThenExpression))
@@ -2845,7 +2871,7 @@ func (c *Checker) checkRecordPair(node ast.ExpressionNode) (n ast.ExpressionNode
 	case *ast.DoubleSplatExpressionNode:
 		return c.checkRecordDoubleSplatExpression(p)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return node, nil, nil
 		}
 		panic(fmt.Sprintf("invalid map element node: %#v", node))
@@ -3073,7 +3099,7 @@ func (c *Checker) checkModifierInCollection(node *ast.ModifierNode, fn CheckExpr
 	case token.UNLESS:
 		return c.checkCollectionUnlessModifier(node, fn)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return node
 		}
 		panic(fmt.Sprintf("invalid collection modifier: %#v", node.Modifier))
@@ -3799,7 +3825,7 @@ func (c *Checker) checkRecordForInModifier(node *ast.ModifierForInNode) (keyType
 		then.Value = c.checkExpression(then.Value)
 		valueType = c.typeOfGuardVoid(then.Value)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil
 		}
 		panic(fmt.Sprintf("invalid record element: %#v", then))
@@ -4508,7 +4534,7 @@ func (c *Checker) checkRecordIfModifier(node *ast.ModifierNode) (keyType, valueT
 		l.Value = c.checkExpression(l.Value)
 		valueType = c.TypeOf(l.Value)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil
 		}
 		panic(fmt.Sprintf("invalid record element node: %#v", node.Left))
@@ -4562,7 +4588,7 @@ func (c *Checker) checkRecordUnlessModifier(node *ast.ModifierNode) (keyType, va
 		l.Value = c.checkExpression(l.Value)
 		valueType = c.TypeOf(l.Value)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil
 		}
 		panic(fmt.Sprintf("invalid record element node: %#v", node.Left))
@@ -4620,7 +4646,7 @@ func (c *Checker) checkDoExpressionNode(node *ast.DoExpressionNode) ast.Expressi
 				case *ast.PrivateIdentifierNode:
 					stackTraceVarName = s.Value
 				default:
-					if c.IsLSP() {
+					if c.HasLSPData() {
 						return node
 					}
 					panic(fmt.Sprintf("invalid stack trace variable name in catch: %T", catchNode.StackTraceVar))
@@ -5290,7 +5316,7 @@ func (c *Checker) checkQuoteExpressionNode(node *ast.QuoteExpressionNode) *ast.Q
 				case ast.UNQUOTE_INSTANCE_VARIABLE_KIND:
 					iface = ivarConvertible
 				default:
-					if c.IsLSP() {
+					if c.HasLSPData() {
 						return ast.TraverseContinue
 					}
 					panic(fmt.Sprintf("invalid unquote kind: %d", node.Kind))
@@ -5774,7 +5800,7 @@ func (c *Checker) getReceiverlessMethodReceiver(methodName string, method *types
 			receiver.SetType(types.Self{})
 			c.checkNonNilableInstanceVariablesForSelf(loc)
 		default:
-			if c.IsLSP() {
+			if c.HasLSPData() {
 				return nil
 			}
 			panic(fmt.Sprintf("unexpected method namespace returned from getReceiverlessMethod: %T", under))
@@ -6993,7 +7019,9 @@ func (c *Checker) addFailureWithLocation(message string, loc *position.Location)
 		return
 	}
 
-	c.state.Set(FailureState)
+	if !c.ignoresFailure() {
+		c.state.Set(FailureState)
+	}
 	c.currentDiagnostics.AddFailure(
 		message,
 		loc,
@@ -7005,7 +7033,9 @@ func (c *Checker) addFailure(message string, location *position.Location) {
 		return
 	}
 
-	c.state.Set(FailureState)
+	if !c.ignoresFailure() {
+		c.state.Set(FailureState)
+	}
 	c.currentDiagnostics.AddFailure(
 		message,
 		location,
@@ -7039,7 +7069,7 @@ func (c *Checker) resolveConstantInRoot(constantExpression ast.ExpressionNode) (
 	case *ast.ConstantLookupNode:
 		return c.resolveTypeLookupInRoot(constant)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return
 		}
 		panic(fmt.Sprintf("invalid constant node: %T", constantExpression))
@@ -7197,7 +7227,7 @@ func (c *Checker) resolveConstantForNamespaceDeclaration(constantExpression ast.
 	case *ast.InvalidNode:
 		return nil, nil, ""
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil, ""
 		}
 		panic(fmt.Sprintf("invalid constant node: %T", constantExpression))
@@ -7214,7 +7244,7 @@ func (c *Checker) resolveConstantForConstantDeclaration(constantExpression ast.E
 	case *ast.ConstantLookupNode:
 		return c.resolveConstantLookupForConstantDeclaration(constant)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil, ""
 		}
 		panic(fmt.Sprintf("invalid constant node: %T", constantExpression))
@@ -7847,7 +7877,7 @@ func (c *Checker) checkComplexConstantType(node ast.ExpressionNode) ast.ComplexC
 		c.checkGenericConstantType(n)
 		return n
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil
 		}
 		panic(
@@ -7867,7 +7897,7 @@ func (c *Checker) getComplexConstantTypeForMacro(node ast.ExpressionNode) types.
 	case *ast.GenericConstantNode:
 		return c.getComplexConstantTypeForMacro(n.Constant)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil
 		}
 		panic(
@@ -8232,7 +8262,7 @@ func (c *Checker) checkUnaryTypeNode(node *ast.UnaryTypeNode) ast.TypeNode {
 		negate = true
 	case token.PLUS:
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return node
 		}
 		panic(fmt.Sprintf("invalid unary type operator: %s", node.Op.Type.Name()))
@@ -8423,7 +8453,7 @@ func (c *Checker) checkBinaryTypeExpressionNode(node *ast.BinaryTypeNode) ast.Ty
 		node.SetType(typ)
 		return node
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return node
 		}
 		panic("invalid binary type expression operator")
@@ -10308,7 +10338,7 @@ func (c *Checker) checkUsingEntryNodeForNamespaces(node ast.UsingEntryNode) ast.
 	case *ast.InvalidNode:
 		return n
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return node
 		}
 		panic(fmt.Sprintf("invalid using entry node: %T", node))
@@ -10340,7 +10370,7 @@ func (c *Checker) checkUsingEntryWithSubentriesForNamespace(node *ast.UsingEntry
 			s.SetType(c.TypeOf(newNode))
 		case *ast.PublicIdentifierNode, *ast.UsingSubentryAsNode, *ast.MacroNameNode:
 		default:
-			if c.IsLSP() {
+			if c.HasLSPData() {
 				return node
 			}
 			panic(fmt.Sprintf("invalid using subentry node: %T", subentry))

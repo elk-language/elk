@@ -593,7 +593,7 @@ func (e *evaluator) setExecutor(opts *Options) {
 
 	e.ElkTypechecker = checker.New()
 	e.ElkTypechecker.SetREPL(true)
-	e.ElkTypechecker.SetLSP(true)
+	e.ElkTypechecker.SetHasLSPData(true)
 	e.vm = vm.New()
 	e.ElkTypechecker.DefineLocal(underscoreDocComment, "_", types.Nil{}, true, true, nil)
 

@@ -101,7 +101,7 @@ func (c *Checker) checkSignatures(methodSignatures *[]signatureCheckEntry) {
 		case *ast.AttrDeclarationNode:
 			c.checkSignatureOfAttrDeclaration(node)
 		default:
-			if c.IsLSP() {
+			if c.HasLSPData() {
 				return
 			}
 			panic(fmt.Sprintf("invalid signature definition node: %T", node))
@@ -530,7 +530,7 @@ func (c *Checker) checkUsingEntryWithSubentriesForMethods(node *ast.UsingEntryWi
 			c.checkUsingMethodLookupEntryNode(node.Namespace, value, asName, s.Location())
 		case *ast.PublicConstantNode, *ast.PublicConstantAsNode, *ast.MacroNameNode:
 		default:
-			if c.IsLSP() {
+			if c.HasLSPData() {
 				return
 			}
 			panic(fmt.Sprintf("invalid using subentry node: %T", subentry))
@@ -1280,7 +1280,7 @@ func (c *Checker) checkMethod(
 			p.Initialiser = initNode
 			p.TypeNode = declaredTypeNode
 		default:
-			if c.IsLSP() {
+			if c.HasLSPData() {
 				return nil, nil
 			}
 			panic(fmt.Sprintf("invalid parameter type: %T", param))
@@ -1659,8 +1659,12 @@ func (c *Checker) checkMethodArgumentsAndInferTypeArguments(
 	}
 
 	prevDiagnostics := c.currentDiagnostics
+	prevIgnoresFailure := c.ignoresFailure()
+
 	tempDiagnostics := diagnostic.NewSyncDiagnosticList()
 	c.currentDiagnostics = tempDiagnostics
+	c.setIgnoresFailure(true)
+
 	for overload := range method.ReversedOverloads() {
 		tempDiagnostics.Clear()
 
@@ -1681,11 +1685,13 @@ func (c *Checker) checkMethodArgumentsAndInferTypeArguments(
 
 		if !tempDiagnostics.IsFailure() {
 			c.currentDiagnostics = prevDiagnostics
+			c.setIgnoresFailure(prevIgnoresFailure)
 			return overload, posArgs, typeArgs
 		}
 	}
 
 	c.currentDiagnostics = prevDiagnostics
+	c.setIgnoresFailure(prevIgnoresFailure)
 
 	errDetailsBuff := new(strings.Builder)
 
@@ -1945,7 +1951,7 @@ func (c *Checker) _checkMethodArgumentsAndInferTypeArguments(
 			case *ast.DoubleSplatExpressionNode:
 				continue
 			default:
-				if c.IsLSP() {
+				if c.HasLSPData() {
 					return
 				}
 				panic(fmt.Sprintf("invalid named argument node: %T", namedArgI))
@@ -2062,7 +2068,7 @@ func (c *Checker) _checkMethodArgumentsAndInferTypeArguments(
 					result,
 				)
 			default:
-				if c.IsLSP() {
+				if c.HasLSPData() {
 					return
 				}
 				panic(fmt.Sprintf("invalid named argument node: %T", namedArgI))
@@ -2301,7 +2307,7 @@ func (c *Checker) checkSimpleMethodCall(
 		nonNilableReceiverType := c.ToNonNilable(receiverType)
 		method = c.GetMethod(nonNilableReceiverType, methodName, location)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return
 		}
 		panic(fmt.Sprintf("invalid call operator: %#v", op))

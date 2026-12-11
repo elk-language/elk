@@ -208,7 +208,9 @@ func (l *lsp) addInitTypecheckTask() {
 
 func (l *lsp) initTypecheck() {
 	typechecker := checker.NewWithFlags(
-		bitfield.BitField32FromBitFlag(checker.LSPFlag),
+		bitfield.BitField32FromBitFlag(
+			checker.LSPDataFlag | checker.LSPFlag,
+		),
 	)
 	l.checker = typechecker
 

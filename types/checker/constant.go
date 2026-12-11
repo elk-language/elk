@@ -356,7 +356,7 @@ func (c *Checker) resolveConstantType(constantExpression ast.ExpressionNode) (ty
 		typeNode, name := c.checkGenericConstantType(constant)
 		return c.TypeOf(typeNode), name
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, ""
 		}
 		panic(fmt.Sprintf("invalid constant node: %T", constantExpression))

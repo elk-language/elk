@@ -57,6 +57,10 @@ func L(filename string, startPos, endPos *position.Position) *position.Location 
 	return position.NewLocation(filename, position.NewSpan(startPos, endPos))
 }
 
+func LP(filename string, startPos, endPos *position.Position, parent *position.Location) *position.Location {
+	return position.NewLocationWithParent(filename, position.NewSpan(startPos, endPos), parent)
+}
+
 var cmpOpts = []cmp.Option{
 	cmp.AllowUnexported(
 		ast.NodeBase{},

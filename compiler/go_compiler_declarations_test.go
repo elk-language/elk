@@ -3574,8 +3574,8 @@ func TestGoDefInit(t *testing.T) {
 				end
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(24, 3, 6), P(37, 3, 19)), "init definitions cannot appear outside of classes"),
 				diagnostic.NewFailure(L(P(24, 3, 6), P(37, 3, 19)), "method `#__init` cannot have a body because it is abstract"),
+				diagnostic.NewFailure(L(P(24, 3, 6), P(37, 3, 19)), "init definitions cannot appear outside of classes"),
 			},
 		},
 		"define init in a method": {

@@ -359,8 +359,8 @@ func TestExpandMacro(t *testing.T) {
 				var a: String = b.foo
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(175, 13, 5), P(185, 13, 15)), "class definitions cannot appear in this context"),
-				diagnostic.NewFailure(L("<main>", P(175, 13, 5), P(185, 13, 15)), "method definitions cannot appear in this context"),
+				diagnostic.NewFailure(LP("<main>", P(175, 13, 5), P(179, 13, 9), L("<main>", P(82, 6, 7), P(152, 10, 9))), "class definitions cannot appear in this context"),
+				diagnostic.NewFailure(LP("<main>", P(175, 13, 5), P(179, 13, 9), L("<main>", P(103, 7, 8), P(142, 9, 10))), "method definitions cannot appear in this context"),
 				diagnostic.NewFailure(L("<main>", P(175, 13, 5), P(189, 13, 19)), "method `+` is not defined on type `Std::Nil`"),
 				diagnostic.NewFailure(L("<main>", P(201, 15, 10), P(203, 15, 12)), "undefined type `Bar`"),
 			},
@@ -419,7 +419,7 @@ func TestExpandMacro(t *testing.T) {
 				var a: String = Foo.lol
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(170, 13, 6), P(177, 13, 13)), "method definitions cannot appear in this context"),
+				diagnostic.NewFailure(LP("<main>", P(170, 13, 6), P(171, 13, 7), L("<main>", P(81, 6, 7), P(130, 8, 9))), "method definitions cannot appear in this context"),
 				diagnostic.NewFailure(L("<main>", P(216, 16, 25), P(218, 16, 27)), "method `lol` is not defined on type `Foo`"),
 			},
 		},
@@ -460,7 +460,7 @@ func TestExpandMacro(t *testing.T) {
 				foo!(5)
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(103, 8, 5), P(109, 8, 11)), "type `Std::Elk::AST::TypeNode` cannot be assigned to type `Std::Elk::AST::ExpressionNode`"),
+				diagnostic.NewFailure(L("<main>", P(103, 8, 5), P(105, 8, 7)), "type `Std::Elk::AST::TypeNode` cannot be assigned to type `Std::Elk::AST::ExpressionNode`"),
 			},
 		},
 		"generate a pattern": {
@@ -486,7 +486,7 @@ func TestExpandMacro(t *testing.T) {
 				foo!(Int)
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(112, 8, 5), P(120, 8, 13)), "type `Std::Elk::AST::PatternNode` cannot be assigned to type `Std::Elk::AST::ExpressionNode`"),
+				diagnostic.NewFailure(L("<main>", P(112, 8, 5), P(114, 8, 7)), "type `Std::Elk::AST::PatternNode` cannot be assigned to type `Std::Elk::AST::ExpressionNode`"),
 			},
 		},
 		"use a scoped macro": {
@@ -847,7 +847,7 @@ func TestExpandMacro(t *testing.T) {
 				end
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(116, 6, 6), P(126, 6, 16)), "argument `c` is missing in call to `Foo::baz!`"),
+				diagnostic.NewFailure(L("<main>", P(116, 6, 6), P(118, 6, 8)), "argument `c` is missing in call to `Foo::baz!`"),
 			},
 		},
 		"all required positional arguments": {
@@ -881,7 +881,7 @@ func TestExpandMacro(t *testing.T) {
 				end
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(114, 6, 6), P(137, 6, 29)), "expected 2 arguments in call to `Foo::baz!`, got 5"),
+				diagnostic.NewFailure(L("<main>", P(114, 6, 6), P(116, 6, 8)), "expected 2 arguments in call to `Foo::baz!`, got 5"),
 			},
 		},
 		"missing required argument with named argument": {
@@ -894,7 +894,7 @@ func TestExpandMacro(t *testing.T) {
 				end
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(114, 6, 6), P(129, 6, 21)), "argument `c` is missing in call to `Foo::baz!`"),
+				diagnostic.NewFailure(L("<main>", P(114, 6, 6), P(116, 6, 8)), "argument `c` is missing in call to `Foo::baz!`"),
 			},
 		},
 		"all required named arguments": {
@@ -1023,7 +1023,7 @@ func TestExpandMacro(t *testing.T) {
 				end
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(148, 6, 6), P(158, 6, 16)), "argument `c` is missing in call to `Foo::baz!`"),
+				diagnostic.NewFailure(L("<main>", P(148, 6, 6), P(150, 6, 8)), "argument `c` is missing in call to `Foo::baz!`"),
 			},
 		},
 		"call with rest and post arguments": {
@@ -1092,7 +1092,7 @@ func TestExpandMacro(t *testing.T) {
 				end
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(136, 6, 6), P(157, 6, 27)), "expected 1... positional arguments in call to `Foo::baz!`, got 0"),
+				diagnostic.NewFailure(L("<main>", P(136, 6, 6), P(138, 6, 8)), "expected 1... positional arguments in call to `Foo::baz!`, got 0"),
 			},
 		},
 		"call without named rest arguments": {

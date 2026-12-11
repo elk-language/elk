@@ -33,3 +33,7 @@ var V = token.NewWithValue
 func L(startPos, endPos *position.Position) *position.Location {
 	return position.NewLocation(testFileName, position.NewSpan(startPos, endPos))
 }
+
+func LP(startPos, endPos *position.Position, parent *position.Location) *position.Location {
+	return position.NewLocationWithParent(testFileName, position.NewSpan(startPos, endPos), parent)
+}
