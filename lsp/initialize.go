@@ -117,6 +117,11 @@ func (l *lsp) handleInitializeRequest(msg *schema.ReceivedMessage) {
 		if foldingRange := workspace.FoldingRange; foldingRange != nil {
 			l.foldingRangeRefreshSupported = *foldingRange.RefreshSupport
 		}
+		if watcher := workspace.DidChangeWatchedFiles; watcher != nil {
+			if watcher.DynamicRegistration != nil {
+				l.fileWatcherSupported = *watcher.DynamicRegistration
+			}
+		}
 	}
 
 	if text := clientCapabilities.TextDocument; text != nil {
@@ -187,6 +192,9 @@ func (l *lsp) handleInitializeRequest(msg *schema.ReceivedMessage) {
 	resp := l.buildInitializeResponse(request.ID)
 	l.addWriteMessageTask(resp)
 	l.addInitTypecheckTask()
+	if l.fileWatcherSupported {
+		l.addRegisterFileWatcherTask()
+	}
 }
 
 func (l *lsp) buildInitializeResponse(reqId string) *schema.InitializeResponse {
@@ -204,6 +212,10 @@ func (l *lsp) buildInitializeResponse(reqId string) *schema.InitializeResponse {
 			},
 		},
 	}
+}
+
+func (l *lsp) addRegisterFileWatcherTask() {
+	l.addTask(registerFileWatcherTask{})
 }
 
 func (l *lsp) addInitTypecheckTask() {

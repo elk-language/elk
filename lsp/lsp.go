@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strconv"
 	"sync"
 
 	"github.com/elk-language/elk/lsp/schema"
@@ -32,6 +33,7 @@ type lsp struct {
 	tasksChan                                     chan task
 	rootURI                                       string
 	positionEncoding                              schema.PositionEncodingKind
+	requestIDCounter                              int
 	state                                         lspState
 	workDoneProgressSupported                     bool
 	showDocumentSupported                         bool
@@ -46,6 +48,7 @@ type lsp struct {
 	inlayHintsRefreshSupported                    bool
 	diagnosticsRefreshSupported                   bool
 	foldingRangeRefreshSupported                  bool
+	fileWatcherSupported                          bool
 	completionSnippetsSupported                   bool
 	completionCommitCharactersSupported           bool
 	completionPreselectSupported                  bool
@@ -80,6 +83,15 @@ func (l *lsp) lock() {
 
 func (l *lsp) unlock() {
 	l.mu.Unlock()
+}
+
+func (l *lsp) nextRequestId() string {
+	l.lock()
+	defer l.unlock()
+
+	id := l.requestIDCounter
+	l.requestIDCounter++
+	return strconv.Itoa(id)
 }
 
 func (l *lsp) Go(fn func()) bool {

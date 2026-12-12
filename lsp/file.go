@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/elk-language/elk/concurrent"
+	"github.com/elk-language/elk/lsp/schema"
 	"github.com/elk-language/elk/parser"
 	"github.com/elk-language/elk/parser/ast"
 	"github.com/elk-language/elk/types/checker"
@@ -133,4 +134,33 @@ func (f *File) Lock() {
 
 func (f *File) Unlock() {
 	f.mu.Unlock()
+}
+
+func (l *lsp) registerFileWatcher() {
+	msg := &schema.RegisterCapabilityRequest{
+		JSONRPC: "2.0",
+		Method:  "client/registerCapability",
+		ID:      l.nextRequestId(),
+		Params: schema.RegistrationParams{
+			Registrations: []schema.Registration{
+				{
+					ID:     "1",
+					Method: "workspace/didChangeWatchedFiles",
+					RegisterOptions: &schema.DidChangeWatchedFilesRegistrationOptions{
+						Watchers: []schema.FileSystemWatcher{
+							{
+								GlobPattern: "**/*.{elk,elh}",
+								Kind:        new(schema.WatchKindEnum.Change | schema.WatchKindEnum.Create | schema.WatchKindEnum.Delete),
+							},
+							{
+								GlobPattern: "**/*.elk.test",
+								Kind:        new(schema.WatchKindEnum.Change | schema.WatchKindEnum.Create | schema.WatchKindEnum.Delete),
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	l.addWriteMessageTask(msg)
 }

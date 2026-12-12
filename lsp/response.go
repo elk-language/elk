@@ -6,5 +6,5 @@ import (
 
 func (l *lsp) handleResponse(msg *schema.ReceivedMessage) {
 	id := *msg.Base.ID
-	l.logger.Warn("received unexpected response", "id", id)
+	l.logger.Warn("received response", "id", id)
 }

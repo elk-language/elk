@@ -20,6 +20,10 @@ type initTypecheckTask struct{}
 
 func (initTypecheckTask) task() {}
 
+type registerFileWatcherTask struct{}
+
+func (registerFileWatcherTask) task() {}
+
 func (l *lsp) addTask(task task) {
 	l.tasksChan <- task
 }
@@ -39,6 +43,8 @@ func (l *lsp) workTasks(out *bufio.Writer) {
 				l.writeMessage(out, t.msg)
 			case initTypecheckTask:
 				go l.initTypecheck()
+			case registerFileWatcherTask:
+				l.registerFileWatcher()
 			}
 		}
 	}
