@@ -3,8 +3,12 @@ package lsp
 import (
 	"encoding/json/v2"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"sync"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/info"
 	"github.com/elk-language/elk/lsp/schema"
@@ -207,12 +211,151 @@ func (l *lsp) addInitTypecheckTask() {
 }
 
 func (l *lsp) initTypecheck() {
+	var wg sync.WaitGroup
+
+	wg.Go(func() {
+		// program entry point
+		l.initFileGroup(fileGroupKindMain, filepath.Join(l.rootURI, "main.{elk,elh}"))
+	})
+	wg.Go(func() {
+		// library entry point
+		l.initFileGroup(fileGroupKindInit, filepath.Join(l.rootURI, "init.{elk,elh}"))
+	})
+	wg.Go(func() {
+		// test entry point
+		l.initFileGroup(fileGroupKindTest, filepath.Join(l.rootURI, "main.elk.test"))
+	})
+	wg.Wait()
+
+	wg.Go(func() {
+		// singleton program files
+		l.initSingletonFileGroups(fileGroupKindSingleton, filepath.Join(l.rootURI, "**/*.{elk,elh}"))
+	})
+	wg.Go(func() {
+		// singleton test files
+		l.initSingletonFileGroups(fileGroupKindSingletonTest, filepath.Join(l.rootURI, "**/*.elk.test"))
+	})
+	wg.Wait()
+}
+
+func (l *lsp) initFileGroup(kind fileGroupKind, rootGlob string) {
+	baseDir, pattern := doublestar.SplitPattern(rootGlob)
+	fsys := os.DirFS(baseDir)
+	filePaths, err := doublestar.Glob(fsys, pattern)
+	if err != nil {
+		l.logger.Error("invalid glob pattern", "err", err)
+		return
+	}
+
+	if len(filePaths) == 0 {
+		l.logger.Info("no matched root file for file group", "glob", rootGlob)
+		return
+	}
+
+	fsPaths := make([]string, 0, len(filePaths))
+	for _, filename := range filePaths {
+		filename := filepath.Join(baseDir, filename)
+		info, err := os.Stat(filename)
+		if os.IsNotExist(err) {
+			l.logger.Info("matched root file for file group does not exist", "path", filename)
+			continue
+		}
+		if info.IsDir() {
+			l.logger.Info("matched root file for file group is a directory", "path", filename)
+			continue
+		}
+
+		fsPaths = append(fsPaths, filename)
+	}
+
+	if len(fsPaths) == 0 {
+		l.logger.Info("no valid root file for file group", "glob", rootGlob)
+		return
+	}
+
+	fsPath := fsPaths[0]
+	fg := newFileGroup(fsPath, kind)
+	astCache := NewASTCache(l.fileCache, fg)
 	typechecker := checker.NewWithFlags(
 		bitfield.BitField32FromBitFlag(
 			checker.LSPDataFlag | checker.LSPFlag,
 		),
 	)
-	l.checker = typechecker
+	typechecker.ASTCache = astCache
+	fg.checker = typechecker
 
-	// typechecker.CheckFile()
+	l.lock()
+	l.fileGroups = append(l.fileGroups, fg)
+	l.unlock()
+
+	typechecker.CheckFile(fsPath)
+	l.publishDiagnosticsForFileGroup(fg)
+}
+
+func (l *lsp) initSingletonFileGroups(kind fileGroupKind, rootGlob string) {
+	baseDir, pattern := doublestar.SplitPattern(rootGlob)
+	fsys := os.DirFS(baseDir)
+	filePaths, err := doublestar.Glob(fsys, pattern)
+	if err != nil {
+		l.logger.Error("invalid glob pattern", "err", err)
+		return
+	}
+
+	if len(filePaths) == 0 {
+		l.logger.Info("no matched singleton files", "glob", rootGlob)
+		return
+	}
+
+	fsPaths := make([]string, 0, len(filePaths))
+
+	l.lock()
+
+filePathsLoop:
+	for _, filename := range filePaths {
+		filename := filepath.Join(baseDir, filename)
+		for _, fileGroup := range l.fileGroups {
+			if fileGroup.files.Contains(filename) {
+				// skip files that have already been registered in a file group
+				continue filePathsLoop
+			}
+		}
+
+		info, err := os.Stat(filename)
+		if os.IsNotExist(err) {
+			l.logger.Info("matched singleton file not exist", "path", filename)
+			continue
+		}
+		if info.IsDir() {
+			l.logger.Info("matched singleton file is a directory", "path", filename)
+			continue
+		}
+
+		fsPaths = append(fsPaths, filename)
+	}
+
+	l.unlock()
+
+	var wg sync.WaitGroup
+	for _, fsPath := range fsPaths {
+		fg := newFileGroup(fsPath, kind)
+		astCache := NewASTCache(l.fileCache, fg)
+		typechecker := checker.NewWithFlags(
+			bitfield.BitField32FromBitFlag(
+				checker.LSPDataFlag | checker.LSPFlag,
+			),
+		)
+		typechecker.ASTCache = astCache
+		fg.checker = typechecker
+
+		l.lock()
+		l.fileGroups = append(l.fileGroups, fg)
+		l.unlock()
+
+		wg.Go(func() {
+			typechecker.CheckFile(fsPath)
+			l.publishDiagnosticsForFileGroup(fg)
+		})
+	}
+
+	wg.Wait()
 }

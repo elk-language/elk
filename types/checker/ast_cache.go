@@ -18,13 +18,13 @@ type ASTCache interface {
 	// If the file was already present in the cache returns (node, false, nil).
 	// If the file wasn't already present returns (node, true, nil)
 	// If the file could not be read returns (nil, false, err)
-	GetParse(sourceName string) (node *ast.ProgramNode, new bool, err error)
-	// Get the AST for the given file path from the cache.
-	Get(sourceName string) *ast.ProgramNode
+	GetASTParse(sourceName string) (node *ast.ProgramNode, new bool, err error)
+	// GetAST the AST for the given file path from the cache.
+	GetAST(sourceName string) *ast.ProgramNode
 	// Get the AST for the given file path in the cache.
-	Set(sourceName string, node *ast.ProgramNode)
+	SetAST(sourceName string, node *ast.ProgramNode)
 	// Iterate over all ASTs in the cache in insertion order.
-	All() iter.Seq2[string, *ast.ProgramNode]
+	AllASTs() iter.Seq2[string, *ast.ProgramNode]
 }
 
 type DefaultASTCache struct {
@@ -39,13 +39,16 @@ func NewDefaultASTCache() *DefaultASTCache {
 	}
 }
 
-func (c *DefaultASTCache) Get(sourceName string) *ast.ProgramNode {
+func (c *DefaultASTCache) GetAST(sourceName string) *ast.ProgramNode {
 	node, _ := c.Map.Get(sourceName)
 	return node
 }
 
-func (c *DefaultASTCache) GetParse(sourceName string) (*ast.ProgramNode, bool, error) {
-	node, ok := c.Map.Get(sourceName)
+func (c *DefaultASTCache) GetASTParse(sourceName string) (*ast.ProgramNode, bool, error) {
+	c.Map.Lock()
+	defer c.Map.Unlock()
+
+	node, ok := c.Map.GetUnsafe(sourceName)
 	if ok {
 		return node, false, nil
 	}
@@ -61,13 +64,14 @@ func (c *DefaultASTCache) GetParse(sourceName string) (*ast.ProgramNode, bool, e
 	}
 
 	node = parser.Parse(sourceName, string(bytes))
+	c.Map.SetUnsafe(sourceName, node)
 	return node, true, nil
 }
 
-func (c *DefaultASTCache) Set(sourceName string, node *ast.ProgramNode) {
+func (c *DefaultASTCache) SetAST(sourceName string, node *ast.ProgramNode) {
 	c.Map.Set(sourceName, node)
 }
 
-func (c *DefaultASTCache) All() iter.Seq2[string, *ast.ProgramNode] {
+func (c *DefaultASTCache) AllASTs() iter.Seq2[string, *ast.ProgramNode] {
 	return c.Map.All()
 }

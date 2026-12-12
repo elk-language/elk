@@ -276,7 +276,7 @@ func (c *Checker) AllDiagnostics() diagnostic.DiagnosticList {
 		list = append(list, diagnostic)
 	}
 
-	for _, node := range c.ASTCache.All() {
+	for _, node := range c.ASTCache.AllASTs() {
 		if node.Diagnostics == nil {
 			continue
 		}
@@ -517,7 +517,7 @@ func (c *Checker) AddAST(sourceName string, node *ast.ProgramNode) {
 		c.state.Set(FailureState)
 	}
 
-	c.ASTCache.Set(sourceName, node)
+	c.ASTCache.SetAST(sourceName, node)
 }
 
 // Used in the REPL to typecheck and compile the input
@@ -1013,7 +1013,7 @@ func (c *Checker) setIsHeaderForPath(filePath string) {
 func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node *ast.ProgramNode) {
 	node.State = ast.CHECKING_NAMESPACES
 	for _, importPath := range node.ImportPaths {
-		importedAst := c.ASTCache.Get(importPath)
+		importedAst := c.ASTCache.GetAST(importPath)
 		if importedAst == nil {
 			continue
 		}
@@ -1054,7 +1054,7 @@ func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node
 func (c *Checker) hoistMethodDefinitionsInFile(filename string, node *ast.ProgramNode) {
 	node.State = ast.CHECKING_METHODS
 	for _, importPath := range node.ImportPaths {
-		importedAst := c.ASTCache.Get(importPath)
+		importedAst := c.ASTCache.GetAST(importPath)
 		if importedAst == nil {
 			continue
 		}
@@ -1094,7 +1094,7 @@ func (c *Checker) checkExpressionsInFile(filename string, node *ast.ProgramNode)
 	node.State = ast.CHECKING_EXPRESSIONS
 
 	for _, importPath := range node.ImportPaths {
-		importedAst := c.ASTCache.Get(importPath)
+		importedAst := c.ASTCache.GetAST(importPath)
 		if importedAst == nil {
 			continue
 		}
@@ -1232,7 +1232,7 @@ func (c *Checker) checkImportPaths(importPaths []string, wg *sync.WaitGroup, loc
 
 func (c *Checker) checkImportPath(importPath string, wg *sync.WaitGroup, loc *position.Location, builtin bool) {
 	wg.Go(func() {
-		node, new, err := c.ASTCache.GetParse(importPath)
+		node, new, err := c.ASTCache.GetASTParse(importPath)
 		if err != nil {
 			c.addFailure(
 				err.Error(),
@@ -1332,7 +1332,7 @@ func (c *Checker) ClearErrors() {
 	c.globalDiagnostics = diagnostic.NewSyncDiagnosticList()
 	c.currentDiagnostics = c.globalDiagnostics
 
-	for _, node := range c.ASTCache.All() {
+	for _, node := range c.ASTCache.AllASTs() {
 		node.Diagnostics.Clear()
 	}
 }
@@ -10125,7 +10125,7 @@ func (c *Checker) hoistInterfaceDeclarationWithFunc(node *ast.InterfaceDeclarati
 }
 
 func (c *Checker) ExtractTopLevelUsingFromFile(fileName string) ([]*ast.UsingExpressionNode, bool) {
-	node := c.ASTCache.Get(fileName)
+	node := c.ASTCache.GetAST(fileName)
 	if node == nil {
 		return nil, false
 	}

@@ -1,6 +1,8 @@
 package lsp
 
 import (
+	"sync"
+
 	"github.com/elk-language/elk/ds"
 	"github.com/elk-language/elk/types/checker"
 )
@@ -23,12 +25,22 @@ type fileGroup struct {
 	files       ds.Set[string] // Set of files which are part of this group (imported by this group)
 	importGlobs ds.Set[string] // set of import globs used in this file group
 	kind        fileGroupKind
+	mu          sync.Mutex
 }
 
 func newFileGroup(root string, kind fileGroupKind) *fileGroup {
 	return &fileGroup{
-		root:  root,
-		kind:  kind,
-		files: ds.MakeSet(root),
+		root:        root,
+		kind:        kind,
+		files:       ds.MakeSet(root),
+		importGlobs: ds.MakeSet[string](),
 	}
+}
+
+func (g *fileGroup) lock() {
+	g.mu.Lock()
+}
+
+func (g *fileGroup) unlock() {
+	g.mu.Unlock()
 }

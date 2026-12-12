@@ -370,6 +370,18 @@ func (e *SyncDiagnosticList) JoinErrList(other DiagnosticList) {
 	e.Mutex.Unlock()
 }
 
+func (e *SyncDiagnosticList) Length() int {
+	return len(e.DiagnosticList)
+}
+
+func (e *SyncDiagnosticList) Lock() {
+	e.Mutex.Lock()
+}
+
+func (e *SyncDiagnosticList) Unlock() {
+	e.Mutex.Unlock()
+}
+
 func (e *SyncDiagnosticList) Clear() {
 	e.Mutex.Lock()
 	defer e.Mutex.Unlock()

@@ -103,7 +103,7 @@ func (e *evaluator) evaluate(input string) {
 		}
 	}
 
-	programNode := e.ElkTypechecker.ASTCache.Get(sourceName)
+	programNode := e.ElkTypechecker.ASTCache.GetAST(sourceName)
 	using := e.ElkTypechecker.ExtractTopLevelUsing(programNode)
 	e.Prepend = e.UsingToPrepend(using)
 
@@ -402,7 +402,7 @@ func (e *evaluator) typecheck(input string) {
 	using, _ := e.ElkTypechecker.ExtractTopLevelUsingFromFile(sourceName)
 	e.Prepend = e.UsingToPrepend(using)
 
-	for _, ast := range e.ElkTypechecker.ASTCache.All() {
+	for _, ast := range e.ElkTypechecker.ASTCache.AllASTs() {
 		if ast.IsBuiltin {
 			continue
 		}
@@ -466,7 +466,7 @@ func (e *evaluator) expand(input string) {
 		}
 	}
 
-	node := e.ElkTypechecker.ASTCache.Get(sourceName)
+	node := e.ElkTypechecker.ASTCache.GetAST(sourceName)
 	if node == nil {
 		panic(fmt.Sprintf("cannot get AST of %s in REPL", sourceName))
 	}

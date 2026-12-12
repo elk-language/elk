@@ -89,7 +89,7 @@ func (e *evaluator) evaluate(input string) {
 		}
 	}
 
-	programNode := e.ElkTypechecker.ASTCache.Get(sourceName)
+	programNode := e.ElkTypechecker.ASTCache.GetAST(sourceName)
 	if programNode != nil {
 		using := e.ElkTypechecker.ExtractTopLevelUsing(programNode)
 		e.Prepend = e.usingToPrepend(using)

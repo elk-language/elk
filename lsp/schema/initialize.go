@@ -1,5 +1,16 @@
 package schema
 
+// The initialize request is sent as the first request from the client to the server
+type InitializeRequest struct {
+	RequestMessage
+	Params InitializeParams `json:"params"`
+}
+
+type InitializeResponse struct {
+	ResponseMessage
+	Result InitializeResult `json:"result"`
+}
+
 type InitializeParams struct {
 	WorkDoneProgressParams
 
@@ -88,12 +99,6 @@ type ClientInfo struct {
 	 * The client's version as defined by the client.
 	 */
 	Version *string `json:"version,omitempty"`
-}
-
-// The initialize request is sent as the first request from the client to the server
-type InitializeRequest struct {
-	RequestMessage
-	Params InitializeParams `json:"params"`
 }
 
 type ClientCapabilities struct {
@@ -1918,11 +1923,6 @@ type MarkdownClientCapabilities struct {
 	 * @since 3.17.0
 	 */
 	AllowedTags []string `json:"allowedTags,omitempty"`
-}
-
-type InitializeResponse struct {
-	ResponseMessage
-	Result InitializeResult `json:"result"`
 }
 
 type InitializeResult struct {

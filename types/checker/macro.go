@@ -53,7 +53,7 @@ func (c *Checker) RegisterMacroAppendExpression(loc *position.Location, key stri
 func (c *Checker) expandTopLevelMacrosInFile(filename string, node *ast.ProgramNode) {
 	node.State = ast.EXPANDING_TOP_LEVEL_MACROS
 	for _, importPath := range node.ImportPaths {
-		importedAst := c.ASTCache.Get(importPath)
+		importedAst := c.ASTCache.GetAST(importPath)
 		if importedAst == nil {
 			continue
 		}

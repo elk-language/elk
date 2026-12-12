@@ -842,3 +842,86 @@ var RegularExpressionEngineKindEnum = struct {
 }{
 	ES2020: "ES2020",
 }
+
+type Position struct {
+	/**
+	 * Line position in a document (zero-based).
+	 */
+	Line UInteger `json:"line"`
+
+	/**
+	 * Character offset on a line in a document (zero-based). The meaning of this
+	 * offset is determined by the negotiated `PositionEncodingKind`.
+	 *
+	 * If the character value is greater than the line length it defaults back
+	 * to the line length.
+	 */
+	Character UInteger `json:"character"`
+}
+
+type Range struct {
+	/**
+	 * The range's start position.
+	 */
+	Start *Position `json:"start"`
+
+	/**
+	 * The range's end position.
+	 */
+	End *Position `json:"end"`
+}
+
+type Location struct {
+	URI   DocumentUri `json:"uri"`
+	Range *Range      `json:"range"`
+}
+
+/**
+ * Structure to capture a description for an error code.
+ *
+ * @since 3.16.0
+ */
+type CodeDescription struct {
+	/**
+	 * A URI to open with more information about the diagnostic error.
+	 */
+	Href URI `json:"href"`
+}
+
+/**
+ * A `MarkupContent` literal represents a string value whose content is
+ * interpreted based on its kind flag. Currently, the protocol supports
+ * `plaintext` and `markdown` as markup kinds.
+ *
+ * If the kind is `markdown` then the value can contain fenced code blocks like
+ * in GitHub issues.
+ *
+ * Here is an example how such a string can be constructed using
+ * JavaScript / TypeScript:
+ * ```typescript
+ * let markdown: MarkupContent = {
+ * 	kind: MarkupKind.Markdown,
+ * 	value: [
+ * 		'# Header',
+ * 		'Some text',
+ * 		'```typescript',
+ * 		'someCode();',
+ * 		'```'
+ * 	].join('\n')
+ * };
+ * ```
+ *
+ * *Please Note* that clients might sanitize the returned markdown. A client
+ * could decide to remove HTML from the markdown to avoid script execution.
+ */
+type MarkupContent struct {
+	/**
+	 * The type of the Markup.
+	 */
+	Kind MarkupKind `json:"kind"`
+
+	/**
+	 * The content itself.
+	 */
+	Value string `json:"value"`
+}

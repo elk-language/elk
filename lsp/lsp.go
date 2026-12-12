@@ -9,7 +9,6 @@ import (
 	"sync"
 
 	"github.com/elk-language/elk/lsp/schema"
-	"github.com/elk-language/elk/types/checker"
 )
 
 type lspState uint8
@@ -27,8 +26,8 @@ type lsp struct {
 	wg     sync.WaitGroup
 	mu     sync.Mutex
 
+	fileCache                                     *FileCache
 	fileGroups                                    []*fileGroup
-	checker                                       *checker.Checker
 	logger                                        *slog.Logger
 	tasksChan                                     chan task
 	rootURI                                       string
@@ -70,6 +69,7 @@ func newLSP(logger *slog.Logger, ctx context.Context, cancel context.CancelFunc)
 		logger:                            logger,
 		positionEncoding:                  schema.PositionEncodingKindEnum.UTF16,
 		tasksChan:                         make(chan task, 50),
+		fileCache:                         NewFileCache(),
 		semanticTokensAugmentSyntaxTokens: true,
 	}
 }
