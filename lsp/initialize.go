@@ -236,6 +236,8 @@ func (l *lsp) initTypecheck() {
 		l.initSingletonFileGroups(fileGroupKindSingletonTest, filepath.Join(l.rootURI, "**/*.elk.test"))
 	})
 	wg.Wait()
+
+	l.publishDiagnostics()
 }
 
 func (l *lsp) initFileGroup(kind fileGroupKind, rootGlob string) {
@@ -289,7 +291,6 @@ func (l *lsp) initFileGroup(kind fileGroupKind, rootGlob string) {
 	l.unlock()
 
 	typechecker.CheckFile(fsPath)
-	l.publishDiagnosticsForFileGroup(fg)
 }
 
 func (l *lsp) initSingletonFileGroups(kind fileGroupKind, rootGlob string) {
@@ -353,7 +354,6 @@ filePathsLoop:
 
 		wg.Go(func() {
 			typechecker.CheckFile(fsPath)
-			l.publishDiagnosticsForFileGroup(fg)
 		})
 	}
 

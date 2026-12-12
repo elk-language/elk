@@ -13,11 +13,8 @@ import (
 	"github.com/elk-language/elk/position/diagnostic"
 )
 
-func (l *lsp) publishDiagnosticsForFileGroup(fg *fileGroup) {
-	fg.lock()
-	defer fg.unlock()
-
-	for _, file := range l.fileCache.AllFilesForGroup(fg) {
+func (l *lsp) publishDiagnostics() {
+	for _, file := range l.fileCache.Map.All() {
 		l.publishDiagnosticsForFile(file)
 	}
 }
