@@ -26,7 +26,6 @@ func (l *lsp) handleUnknownRequest(msg *schema.ReceivedMessage) {
 	l.addWriteMessageTask(
 		buildErrorResponse(
 			id,
-			method,
 			schema.ErrorCodesEnum.MethodNotFound,
 			fmt.Sprintf("method `%s` cannot be handled by this server", method),
 		),

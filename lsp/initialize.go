@@ -16,6 +16,8 @@ import (
 )
 
 func (l *lsp) handleInitializeRequest(msg *schema.ReceivedMessage) {
+	l.logger.Info("handling initialize request")
+
 	l.lock()
 	defer l.unlock()
 
@@ -25,7 +27,6 @@ func (l *lsp) handleInitializeRequest(msg *schema.ReceivedMessage) {
 		l.addWriteMessageTask(
 			buildErrorResponse(
 				*msg.Base.ID,
-				*msg.Base.Method,
 				schema.ErrorCodesEnum.InvalidRequest,
 				"invalid server state for initialize",
 			),
@@ -43,7 +44,6 @@ func (l *lsp) handleInitializeRequest(msg *schema.ReceivedMessage) {
 		l.addWriteMessageTask(
 			buildErrorResponse(
 				*msg.Base.ID,
-				*msg.Base.Method,
 				schema.ErrorCodesEnum.InvalidParams,
 				fmt.Sprintf("invalid initialize request structure: %s", err),
 			),

@@ -1,6 +1,8 @@
 package lsp
 
 func (l *lsp) handleInitializedNotification() {
+	l.logger.Info("handling initialized notification")
+
 	l.mu.Lock()
 	defer l.mu.Unlock()
 

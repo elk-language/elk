@@ -7,10 +7,11 @@ import (
 )
 
 func (l *lsp) handleShutdownRequest(msg *schema.ReceivedMessage) {
+	l.logger.Info("handling shutdown request")
+
 	l.lock()
 
 	id := *msg.Base.ID
-	method := *msg.Base.Method
 
 	switch l.state {
 	case lspStateInitialized:
@@ -22,7 +23,6 @@ func (l *lsp) handleShutdownRequest(msg *schema.ReceivedMessage) {
 		l.addWriteMessageTask(
 			buildErrorResponse(
 				id,
-				method,
 				schema.ErrorCodesEnum.ServerNotInitialized,
 				"tried to shutdown before the server was initialized",
 			),
@@ -36,7 +36,6 @@ func (l *lsp) handleShutdownRequest(msg *schema.ReceivedMessage) {
 		l.addWriteMessageTask(
 			buildErrorResponse(
 				id,
-				method,
 				schema.ErrorCodesEnum.InvalidRequest,
 				"invalid server state for shutdown",
 			),
@@ -65,6 +64,8 @@ func buildShutdownResponse(id string) *schema.ResponseMessage {
 }
 
 func (l *lsp) handleExitNotification() {
+	l.logger.Info("handling exit notification")
+
 	l.lock()
 	if l.state != lspStateShutdown {
 		l.unlock()
