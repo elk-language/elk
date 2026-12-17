@@ -58,7 +58,14 @@ func (c *FileCache) GetASTParse(sourceName string) (*ast.ProgramNode, bool, erro
 	}
 
 	node := parser.Parse(sourceName, string(bytes))
-	c.Map.SetUnsafe(sourceName, NewFile(sourceName, bytes, node))
+	c.Map.SetUnsafe(
+		sourceName,
+		NewFile(
+			sourceName,
+			bytes,
+			node,
+		),
+	)
 	return node, true, nil
 }
 
@@ -72,7 +79,14 @@ func (c *FileCache) SetAST(sourceName string, node *ast.ProgramNode) {
 		return
 	}
 
-	c.Map.SetUnsafe(sourceName, NewFile(sourceName, nil, node))
+	c.Map.SetUnsafe(
+		sourceName,
+		NewFile(
+			sourceName,
+			nil,
+			node,
+		),
+	)
 }
 
 func (c *FileCache) AllASTs() iter.Seq2[string, *ast.ProgramNode] {

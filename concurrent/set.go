@@ -42,6 +42,16 @@ func (s *Set[V]) All() iter.Seq[V] {
 	}
 }
 
+func (s *Set[V]) AllUnsafe() iter.Seq[V] {
+	return func(yield func(V) bool) {
+		for val := range s.Map {
+			if !yield(val) {
+				break
+			}
+		}
+	}
+}
+
 func (s *Set[V]) Clone() *Set[V] {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -84,6 +94,14 @@ func (s *Set[V]) CopyElements(other *Set[V]) {
 
 func (s *Set[V]) CopyElementsUnsafe(other *Set[V]) {
 	maps.Copy(s.Map, other.Map)
+}
+
+func (s *Set[V]) Lock() {
+	s.mu.Lock()
+}
+
+func (s *Set[V]) Unlock() {
+	s.mu.Unlock()
 }
 
 func (s *Set[V]) Remove(val V) {

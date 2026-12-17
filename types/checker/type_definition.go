@@ -229,6 +229,10 @@ func (c *Checker) checkNamedType(node *ast.TypeDefinitionNode) bool {
 	typ := c.TypeOf(typeNode)
 	namedType.Type = typ
 
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput(namedType.InspectSignature())
+	}
+
 	return true
 }
 
@@ -271,6 +275,10 @@ func (c *Checker) checkGenericNamedType(node *ast.GenericTypeDefinitionNode) boo
 	typ := c.TypeOf(node.TypeNode)
 	namedType.Type = typ
 	namedType.TypeParameters = typeParams
+
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput(namedType.InspectSignature())
+	}
 
 	c.mode = prevMode
 	c.popConstScope(node.Span().EndPos)
@@ -552,6 +560,10 @@ func (c *Checker) includeMixin(node ast.ComplexConstantNode, isNative bool) {
 		return
 	}
 
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput("include %s, %s", types.Inspect(target), types.Inspect(constantNamespace))
+	}
+
 	if c.shouldCompile() && !isNative {
 		c.compiler.CompileInclude(target, mixin, position.DefaultLocation)
 	}
@@ -630,6 +642,10 @@ func (c *Checker) checkInterfaceTypeParameters(node *ast.InterfaceDeclarationNod
 	}
 	iface.Checked = true
 
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput(iface.InspectSignature())
+	}
+
 	c.popConstScope(node.Span().EndPos)
 }
 
@@ -651,6 +667,10 @@ func (c *Checker) checkMixinTypeParameters(node *ast.MixinDeclarationNode) {
 		mixin.SetTypeParameters(typeParams)
 	}
 	mixin.Checked = true
+
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput(mixin.InspectSignature())
+	}
 
 	c.popConstScope(node.Span().EndPos)
 }
@@ -892,6 +912,10 @@ superclassSwitch:
 			location,
 		)
 	}
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput(class.InspectSignature())
+	}
+
 	class.Checked = true
 	if c.shouldCompile() && !isNative {
 		c.compiler.CompileClassInheritance(class, position.DefaultLocation)

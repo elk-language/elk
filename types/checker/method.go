@@ -225,6 +225,9 @@ func (c *Checker) hoistAliasEntry(node *ast.AliasDeclarationEntry, namespace typ
 	}
 
 	alias := aliasedMethod.CreateAlias(newName)
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput("alias %s, %s", namespace.Name(), node.NewName)
+	}
 	alias.SetNative(c.IsHeader())
 	namespace.SetMethod(newName, alias)
 }
@@ -563,6 +566,9 @@ func (c *Checker) checkSignatureOfMethodDefinition(node *ast.MethodDefinitionNod
 	)
 	method.Node = node
 	node.SetType(method)
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignature(true))
+	}
 	c.registerMethodBodyCheck(method, node)
 	if mod != nil {
 		c.popConstScope(node.Span().EndPos)
@@ -591,6 +597,9 @@ func (c *Checker) checkSignatureOfMethodSignatureDefinition(node *ast.MethodSign
 		node.ThrowType,
 		node.Location(),
 	)
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignature(true))
+	}
 	if mod != nil {
 		c.popConstScope(node.Span().EndPos)
 	}
@@ -784,6 +793,10 @@ func (c *Checker) declareMethodForGetter(node *ast.AttributeParameterNode, docCo
 	)
 	method.SetAttribute(true)
 
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignature(true))
+	}
+
 	init := node.Initialiser
 	var body []ast.StatementNode
 
@@ -902,6 +915,10 @@ func (c *Checker) declareMethodForSetter(node *ast.AttributeParameterNode, docCo
 		node.Location(),
 	)
 	method.SetAttribute(true)
+
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignature(true))
+	}
 
 	methodNode := ast.NewMethodDefinitionNode(
 		node.Location(),

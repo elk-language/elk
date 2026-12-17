@@ -223,6 +223,16 @@ func (n *MacroDefinitionNode) String() string {
 	return buff.String()
 }
 
+func (n *MacroDefinitionNode) BodyString() string {
+	var buff strings.Builder
+	for _, stmt := range n.Body {
+		buff.WriteString(stmt.String())
+		buff.WriteRune('\n')
+	}
+
+	return buff.String()
+}
+
 func (*MacroDefinitionNode) IsStatic() bool {
 	return false
 }

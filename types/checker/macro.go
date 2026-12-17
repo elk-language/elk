@@ -52,16 +52,18 @@ func (c *Checker) RegisterMacroAppendExpression(loc *position.Location, key stri
 // Expand top level macros
 func (c *Checker) expandTopLevelMacrosInFile(filename string, node *ast.ProgramNode) {
 	node.State = ast.EXPANDING_TOP_LEVEL_MACROS
-	for _, importPath := range node.ImportPaths {
-		importedAst := c.ASTCache.GetAST(importPath)
-		if importedAst == nil {
-			continue
+	if !c.IsLSPRecheck() {
+		for _, importPath := range node.ImportPaths {
+			importedAst := c.ASTCache.GetAST(importPath)
+			if importedAst == nil {
+				continue
+			}
+			switch importedAst.State {
+			case ast.EXPANDED_TOP_LEVEL_MACROS, ast.EXPANDING_TOP_LEVEL_MACROS:
+				continue
+			}
+			c.expandTopLevelMacrosInFile(importPath, importedAst)
 		}
-		switch importedAst.State {
-		case ast.EXPANDED_TOP_LEVEL_MACROS, ast.EXPANDING_TOP_LEVEL_MACROS:
-			continue
-		}
-		c.expandTopLevelMacrosInFile(importPath, importedAst)
 	}
 
 	prevFilename := c.Filename
@@ -953,6 +955,10 @@ func (c *Checker) newMacroChecker(
 
 func (c *Checker) checkMacroDefinition(node *ast.MacroDefinitionNode, macro *types.Method) {
 	c.method = macro
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput("%s then %s", macro.InspectSignature(true), node.BodyString())
+	}
+
 	c.checkMethod(
 		c.currentMethodScope().container,
 		macro,

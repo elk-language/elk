@@ -2,6 +2,7 @@ package types
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/concurrent"
@@ -26,6 +27,19 @@ func (m *Module) traverse(parent Type, enter func(node, parent Type) TraverseOpt
 	default:
 		return leave(m, parent)
 	}
+}
+
+func (m *Module) InspectSignature() string {
+	var buf strings.Builder
+
+	if m.native {
+		buf.WriteString("native ")
+	}
+
+	buf.WriteString("mixin ")
+	buf.WriteString(m.name)
+
+	return buf.String()
 }
 
 func (m *Module) IvarIndices() *ivar.IvarIndices {

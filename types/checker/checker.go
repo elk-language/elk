@@ -152,6 +152,7 @@ const (
 	hasDeferFlag             // indicates that defer is used in the current context eg. a function
 	readonlyTypecheckingFlag // indicates that no state of the typechecker should be modified during typechecking
 	ignoreFailureFlag        // dont change the state of the typechecker to failure on fail diagnostics
+	LSPRecheckFlag           // LSP rechecks the file after a change
 )
 
 type phase uint8
@@ -330,6 +331,18 @@ func (c *Checker) SetREPL(val bool) {
 		c.flags.SetFlag(replFlag)
 	} else {
 		c.flags.UnsetFlag(replFlag)
+	}
+}
+
+func (c *Checker) IsLSPRecheck() bool {
+	return c.flags.HasFlag(LSPRecheckFlag)
+}
+
+func (c *Checker) SetLSPRecheck(val bool) {
+	if val {
+		c.flags.SetFlag(LSPRecheckFlag)
+	} else {
+		c.flags.UnsetFlag(LSPRecheckFlag)
 	}
 }
 
@@ -801,6 +814,44 @@ func (c *Checker) populateLSPData(node *ast.ProgramNode) {
 	}
 }
 
+func (c *Checker) RecheckFileForLSP(node *ast.ProgramNode) {
+	c.phase = initPhase
+	c.populateLSPData(node)
+
+	c.LSPData.ResetHashInput()
+
+	c.recheckImportsForFile(c.Filename, node)
+	c.hoistNamespaceDefinitionsAndMacrosInFile(c.Filename, node)
+	c.checkMacros()
+	c.checkTypeDefinitionsForMacros()
+
+	c.expandTopLevelMacrosInFile(c.Filename, node)
+
+	c.checkNamespacePlaceholders()
+	c.checkTypeDefinitions()
+
+	c.namespacesWithIvars = ds.NewOrderedMap[string, *namespaceWithIvarsData]()
+	c.hoistMethodDefinitionsInFile(c.Filename, node)
+	c.phase = methodSignatureCheckPhase
+	c.checkAllSignatures()
+
+	c.checkConstantPlaceholders()
+	c.checkMethodPlaceholders()
+
+	c.checkConstants()
+	c.checkMethodBodies()
+
+	c.checkClassesWithIvars(node.Location())
+
+	c.checkMethodsInConstants()
+	c.phase = expressionPhase
+	c.checkExpressionsInFile(c.Filename, node)
+
+	if c.IsFailure() {
+		node.State = ast.FAILED_CHECK
+	}
+}
+
 func (c *Checker) CheckProgram(node *ast.ProgramNode) compiler.Compiler {
 	var wg sync.WaitGroup
 
@@ -1012,16 +1063,19 @@ func (c *Checker) setIsHeaderForPath(filePath string) {
 // types of the project have been registered.
 func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node *ast.ProgramNode) {
 	node.State = ast.CHECKING_NAMESPACES
-	for _, importPath := range node.ImportPaths {
-		importedAst := c.ASTCache.GetAST(importPath)
-		if importedAst == nil {
-			continue
+
+	if !c.IsLSPRecheck() {
+		for _, importPath := range node.ImportPaths {
+			importedAst := c.ASTCache.GetAST(importPath)
+			if importedAst == nil {
+				continue
+			}
+			switch importedAst.State {
+			case ast.CHECKING_NAMESPACES, ast.CHECKED_NAMESPACES:
+				continue
+			}
+			c.hoistNamespaceDefinitionsAndMacrosInFile(importPath, importedAst)
 		}
-		switch importedAst.State {
-		case ast.CHECKING_NAMESPACES, ast.CHECKED_NAMESPACES:
-			continue
-		}
-		c.hoistNamespaceDefinitionsAndMacrosInFile(importPath, importedAst)
 	}
 
 	prevFilename := c.Filename
@@ -1053,16 +1107,19 @@ func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node
 // will be checked in a later stage once all methods have been registered.
 func (c *Checker) hoistMethodDefinitionsInFile(filename string, node *ast.ProgramNode) {
 	node.State = ast.CHECKING_METHODS
-	for _, importPath := range node.ImportPaths {
-		importedAst := c.ASTCache.GetAST(importPath)
-		if importedAst == nil {
-			continue
+
+	if !c.IsLSPRecheck() {
+		for _, importPath := range node.ImportPaths {
+			importedAst := c.ASTCache.GetAST(importPath)
+			if importedAst == nil {
+				continue
+			}
+			switch importedAst.State {
+			case ast.CHECKING_METHODS, ast.CHECKED_METHODS:
+				continue
+			}
+			c.hoistMethodDefinitionsInFile(importPath, importedAst)
 		}
-		switch importedAst.State {
-		case ast.CHECKING_METHODS, ast.CHECKED_METHODS:
-			continue
-		}
-		c.hoistMethodDefinitionsInFile(importPath, importedAst)
 	}
 
 	c.resetRuntimeScopes()
@@ -1093,30 +1150,32 @@ func (c *Checker) hoistMethodDefinitionsInFile(filename string, node *ast.Progra
 func (c *Checker) checkExpressionsInFile(filename string, node *ast.ProgramNode) {
 	node.State = ast.CHECKING_EXPRESSIONS
 
-	for _, importPath := range node.ImportPaths {
-		importedAst := c.ASTCache.GetAST(importPath)
-		if importedAst == nil {
-			continue
-		}
-		switch importedAst.State {
-		case ast.CHECKING_EXPRESSIONS, ast.CHECKED_EXPRESSIONS:
-			continue
-		}
-		prevCompiler := c.compiler
-		prevIsHeader := c.IsHeader()
-		c.setIsHeaderForPath(importPath)
+	if !c.IsLSPRecheck() {
+		for _, importPath := range node.ImportPaths {
+			importedAst := c.ASTCache.GetAST(importPath)
+			if importedAst == nil {
+				continue
+			}
+			switch importedAst.State {
+			case ast.CHECKING_EXPRESSIONS, ast.CHECKED_EXPRESSIONS:
+				continue
+			}
+			prevCompiler := c.compiler
+			prevIsHeader := c.IsHeader()
+			c.setIsHeaderForPath(importPath)
 
-		if c.shouldCompile() {
-			c.compiler = c.compiler.InitExpressionCompiler(importedAst.Location())
-		}
-		c.pushIsolatedLocalEnv(importedAst.Span())
-		c.declareSpecialLocals()
-		c.checkExpressionsInFile(importPath, importedAst)
-		c.popLocalEnv()
+			if c.shouldCompile() {
+				c.compiler = c.compiler.InitExpressionCompiler(importedAst.Location())
+			}
+			c.pushIsolatedLocalEnv(importedAst.Span())
+			c.declareSpecialLocals()
+			c.checkExpressionsInFile(importPath, importedAst)
+			c.popLocalEnv()
 
-		c.compiler = prevCompiler
-		c.SetHeader(prevIsHeader)
-		c.runtimeEnv.Init = false
+			c.compiler = prevCompiler
+			c.SetHeader(prevIsHeader)
+			c.runtimeEnv.Init = false
+		}
 	}
 
 	c.resetRuntimeScopes()
@@ -1158,9 +1217,7 @@ func (c *Checker) checkExpressionsInFile(filename string, node *ast.ProgramNode)
 	c.LSPData = prevLSPData
 }
 
-func (c *Checker) checkImportsForFile(fileName string, program *ast.ProgramNode, wg *sync.WaitGroup) {
-	c.AddAST(fileName, program)
-
+func (c *Checker) prependTestImports(fileName string, program *ast.ProgramNode) {
 	// Add using Std::Test::* and using Std::Test::Assertions::*
 	if strings.HasSuffix(fileName, ".test") {
 		loc := program.Location().NewLocationFromStart()
@@ -1213,12 +1270,39 @@ func (c *Checker) checkImportsForFile(fileName string, program *ast.ProgramNode,
 			program.Body...,
 		)
 	}
+}
+
+func (c *Checker) checkImportsForFile(fileName string, program *ast.ProgramNode, wg *sync.WaitGroup) {
+	c.AddAST(fileName, program)
+
+	c.prependTestImports(fileName, program)
 
 	imports := c.hoistImports(program.Body, fileName)
 	for _, importStmt := range imports {
 		program.ImportPaths = append(program.ImportPaths, importStmt.FsPaths...)
 		for _, importPath := range importStmt.FsPaths {
 			c.checkImportPath(importPath, wg, importStmt.Location(), false)
+		}
+	}
+
+}
+
+func (c *Checker) recheckImportsForFile(fileName string, program *ast.ProgramNode) {
+	c.prependTestImports(fileName, program)
+
+	for _, statement := range program.Body {
+		switch stmt := statement.(type) {
+		case *ast.ImportStatementNode:
+			var path string
+
+			switch pathNode := stmt.Path.(type) {
+			case *ast.DoubleQuotedStringLiteralNode:
+				path = pathNode.Value
+			case *ast.RawStringLiteralNode:
+				path = pathNode.Value
+			}
+
+			c.LSPData.AddHashInput("import %s", path)
 		}
 	}
 
@@ -9839,6 +9923,10 @@ func (c *Checker) hoistStructDeclaration(structNode *ast.StructDeclarationNode) 
 		constantName,
 		structNode.Location(),
 	)
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput("class %s", class.Name())
+	}
+
 	if c.IsHeader() {
 		class.SetNative(true)
 	}
@@ -9962,6 +10050,9 @@ func (c *Checker) hoistModuleDeclarationWithFunc(node *ast.ModuleDeclarationNode
 		)
 		if c.IsHeader() {
 			module.SetNative(true)
+		}
+		if c.LSPData != nil {
+			c.LSPData.AddHashInput(module.InspectSignature())
 		}
 		node.SetType(module)
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)

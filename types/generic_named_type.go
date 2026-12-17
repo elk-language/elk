@@ -48,6 +48,27 @@ func (g *GenericNamedType) traverse(parent Type, enter func(node, parent Type) T
 	return leave(g, parent)
 }
 
+func (n *GenericNamedType) InspectSignature() string {
+	var buf strings.Builder
+
+	buf.WriteString("typedef ")
+	buf.WriteString(n.Name)
+
+	buf.WriteByte('[')
+	for i, typeParam := range n.TypeParameters {
+		if i != 0 {
+			buf.WriteString(", ")
+		}
+		buf.WriteString(typeParam.InspectSignature())
+	}
+	buf.WriteByte(']')
+
+	buf.WriteString(" = ")
+	buf.WriteString(Inspect(n.Type))
+
+	return buf.String()
+}
+
 func (g *GenericNamedType) ToNonLiteral(env *GlobalEnvironment) Type {
 	return g
 }

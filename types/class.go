@@ -2,6 +2,7 @@ package types
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/concurrent"
@@ -35,6 +36,56 @@ func (c *Class) traverse(parent Type, enter func(node, parent Type) TraverseOpti
 	default:
 		return leave(c, parent)
 	}
+}
+
+func (c *Class) InspectSignature() string {
+	var buf strings.Builder
+
+	if c.immutable {
+		buf.WriteString("immutable ")
+	}
+
+	if c.noinit {
+		buf.WriteString("noinit ")
+	}
+
+	if c.abstract {
+		buf.WriteString("abstract ")
+	}
+
+	if c.sealed {
+		buf.WriteString("sealed ")
+	}
+
+	if c.primitive {
+		buf.WriteString("primitive ")
+	}
+
+	if c.native {
+		buf.WriteString("native ")
+	}
+
+	buf.WriteString("class ")
+	buf.WriteString(c.name)
+
+	if len(c.typeParameters) > 0 {
+		buf.WriteByte('[')
+		for i, typeParam := range c.typeParameters {
+			if i != 0 {
+				buf.WriteString(", ")
+			}
+			buf.WriteString(typeParam.InspectSignature())
+		}
+		buf.WriteByte(']')
+	}
+
+	superclass := c.Superclass()
+	if superclass != nil {
+		buf.WriteString(" < ")
+		buf.WriteString(Inspect(superclass))
+	}
+
+	return buf.String()
 }
 
 func (c *Class) IvarIndices() *ivar.IvarIndices {

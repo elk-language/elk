@@ -1,6 +1,8 @@
 package types
 
 import (
+	"strings"
+
 	"github.com/elk-language/elk/concurrent"
 	"github.com/elk-language/elk/value/symbol"
 )
@@ -32,6 +34,17 @@ func (n *NamedType) traverse(parent Type, enter func(node, parent Type) Traverse
 	default:
 		return leave(n, parent)
 	}
+}
+
+func (n *NamedType) InspectSignature() string {
+	var buf strings.Builder
+
+	buf.WriteString("typedef ")
+	buf.WriteString(n.Name)
+	buf.WriteString(" = ")
+	buf.WriteString(Inspect(n.Type))
+
+	return buf.String()
 }
 
 func (n *NamedType) ToNonLiteral(env *GlobalEnvironment) Type {

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cespare/xxhash/v2"
 	"github.com/elk-language/elk/concurrent"
 	"github.com/elk-language/elk/ds"
 	"github.com/elk-language/elk/parser/ast"
@@ -23,6 +24,33 @@ type LSPData struct {
 	IdentifierIndex concurrent.Slice[*IdentifierInstance]
 	Declarations    concurrent.Map[string, []*Declaration]
 	Uses            concurrent.Map[string, []*position.Location]
+	HashInput       concurrent.Set[string]
+	Hash            uint64
+}
+
+func (l *LSPData) ResetHashInput() {
+	l.HashInput = concurrent.MakeSet[string]()
+}
+
+func (l *LSPData) AddHashInput(format string, args ...any) {
+	l.HashInput.Add(fmt.Sprintf(format, args...))
+}
+
+func (l *LSPData) ComputeHash() uint64 {
+	l.HashInput.Lock()
+	defer l.HashInput.Unlock()
+
+	hash := xxhash.New()
+
+	hashInput := slices.Collect(l.HashInput.AllUnsafe())
+	slices.Sort(hashInput)
+	for _, element := range hashInput {
+		hash.WriteString(element)
+		hash.WriteString(";")
+	}
+
+	l.Hash = hash.Sum64()
+	return l.Hash
 }
 
 func (l *LSPData) AddIdentifierInstance(identifier types.Identifier, loc *position.Location) {
@@ -547,6 +575,7 @@ func (c *Checker) GetConstantLookupCompletions(namespaceNode ast.ExpressionNode,
 
 func (l *LSPData) finalise() {
 	l.sortByPosition()
+	l.ComputeHash()
 }
 
 func (l *LSPData) sortByPosition() {

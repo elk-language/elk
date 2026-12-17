@@ -1,6 +1,8 @@
 package types
 
 import (
+	"strings"
+
 	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/concurrent"
 	"github.com/elk-language/elk/value/symbol"
@@ -26,6 +28,34 @@ func (m *Mixin) traverse(parent Type, enter func(node, parent Type) TraverseOpti
 	default:
 		return leave(m, parent)
 	}
+}
+
+func (m *Mixin) InspectSignature() string {
+	var buf strings.Builder
+
+	if m.abstract {
+		buf.WriteString("abstract ")
+	}
+
+	if m.native {
+		buf.WriteString("native ")
+	}
+
+	buf.WriteString("mixin ")
+	buf.WriteString(m.name)
+
+	if len(m.typeParameters) > 0 {
+		buf.WriteByte('[')
+		for i, typeParam := range m.typeParameters {
+			if i != 0 {
+				buf.WriteString(", ")
+			}
+			buf.WriteString(typeParam.InspectSignature())
+		}
+		buf.WriteByte(']')
+	}
+
+	return buf.String()
 }
 
 func (m *Mixin) IsGeneric() bool {
