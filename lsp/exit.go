@@ -56,7 +56,7 @@ func (l *lsp) handleShutdownRequest(msg *schema.ReceivedMessage) {
 	)
 }
 
-func buildShutdownResponse(id string) *schema.ResponseMessage {
+func buildShutdownResponse(id schema.ID) *schema.ResponseMessage {
 	return &schema.ResponseMessage{
 		JSONRPC: "2.0",
 		ID:      new(id),

@@ -198,7 +198,7 @@ func (l *lsp) handleInitializeRequest(msg *schema.ReceivedMessage) {
 	}
 }
 
-func (l *lsp) buildInitializeResponse(reqId string) *schema.InitializeResponse {
+func (l *lsp) buildInitializeResponse(reqId schema.ID) *schema.InitializeResponse {
 	return &schema.InitializeResponse{
 		JSONRPC: "2.0",
 		ID:      &reqId,

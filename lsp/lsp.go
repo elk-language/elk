@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"strconv"
 	"sync"
 
 	"github.com/elk-language/elk/lsp/schema"
@@ -87,13 +86,13 @@ func (l *lsp) unlock() {
 	l.mu.Unlock()
 }
 
-func (l *lsp) nextRequestId() string {
+func (l *lsp) nextRequestId() schema.ID {
 	l.lock()
 	defer l.unlock()
 
 	id := l.requestIDCounter
 	l.requestIDCounter++
-	return strconv.Itoa(id)
+	return schema.NewIntegerID(schema.Integer(id))
 }
 
 func (l *lsp) Go(fn func()) bool {
@@ -146,4 +145,6 @@ func (l *lsp) run(in *bufio.Reader, out *bufio.Writer) {
 	l.Go(func() {
 		l.workCheckTasks()
 	})
+
+	l.wg.Wait()
 }

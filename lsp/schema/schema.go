@@ -22,7 +22,7 @@ type AbstractMessage struct {
 	/**
 	 * The request id.
 	 */
-	ID *string `json:"id,omitempty"`
+	ID *ID `json:"id,omitempty"`
 
 	/**
 	 * The method to be invoked.
@@ -88,7 +88,7 @@ type RequestMessage struct {
 	/**
 	 * The request id.
 	 */
-	ID string `json:"id"`
+	ID ID `json:"id"`
 
 	/**
 	 * The method to be invoked.
@@ -102,7 +102,7 @@ type ResponseMessage struct {
 	/**
 	 * The request id.
 	 */
-	ID *string `json:"id,omitempty"`
+	ID *ID `json:"id,omitempty"`
 
 	/**
 	 * The error object in case a request fails.

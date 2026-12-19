@@ -188,7 +188,7 @@ func (l *lsp) lspCharacterToByteOffset(line []byte, character int) int {
 }
 
 func (l *lsp) filePathToLSP(filePath string) schema.DocumentUri {
-	return schema.DocumentUri(fmt.Sprintf("file://%d", filepath.ToSlash(filePath)))
+	return schema.DocumentUri(fmt.Sprintf("file://%s", filepath.ToSlash(filePath)))
 }
 
 func (l *lsp) lspURIToFilePath(uri schema.DocumentUri) string {
