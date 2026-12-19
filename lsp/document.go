@@ -157,7 +157,6 @@ func (l *lsp) handleDocumentDidCloseNotification(msg *schema.ReceivedMessage) {
 
 func (l *lsp) recheckFile(file *File, version int) {
 	file.Lock()
-	defer file.Unlock()
 
 	if file.Version != version {
 		return
@@ -185,6 +184,7 @@ func (l *lsp) recheckFile(file *File, version int) {
 
 		select {
 		case <-typecheckCancelCtx.Done():
+			file.Unlock()
 			return
 		default:
 		}
@@ -199,6 +199,7 @@ func (l *lsp) recheckFile(file *File, version int) {
 		fileGroup.checker.RecheckFileForLSP(nodeCopy)
 		select {
 		case <-typecheckCancelCtx.Done():
+			file.Unlock()
 			return
 		default:
 		}
@@ -209,4 +210,8 @@ func (l *lsp) recheckFile(file *File, version int) {
 			break
 		}
 	}
+
+	file.Unlock()
+
+	l.publishDiagnostics()
 }

@@ -404,6 +404,12 @@ func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) {
 			continue
 		}
 
+		select {
+		case <-checkContext.Done():
+			return
+		default:
+		}
+
 		astCache := NewASTCache(l.fileCache, fileGroup)
 		typechecker := checker.NewWithFlags(
 			bitfield.BitField32FromBitFlag(
@@ -425,4 +431,12 @@ func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) {
 	}
 
 	wg.Wait()
+
+	select {
+	case <-checkContext.Done():
+		return
+	default:
+	}
+
+	l.publishDiagnostics()
 }
