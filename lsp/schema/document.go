@@ -108,7 +108,7 @@ type TextDocumentContentChangePartial struct {
 	/**
 	 * The range of the document that changed.
 	 */
-	Range Range `json:"range"`
+	Range *Range `json:"range"`
 
 	/**
 	 * The optional length of the range that got replaced.

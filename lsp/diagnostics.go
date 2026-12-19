@@ -127,6 +127,66 @@ func (l *lsp) positionToLSP(pos *position.Position, file *File) *schema.Position
 	}
 }
 
+func (l *lsp) lspRangeToByteOffsets(rng *schema.Range, file *File) (start int, end int) {
+	return l.lspPositionToByteOffset(rng.Start, file.Content),
+		l.lspPositionToByteOffset(rng.End, file.Content)
+}
+
+func (l *lsp) lspPositionToByteOffset(pos *schema.Position, fileContent []byte) int {
+	lineStart := 0
+	for range int(pos.Line) {
+		nl := bytes.IndexByte(fileContent[lineStart:], '\n')
+		if nl < 0 {
+			return len(fileContent)
+		}
+		lineStart += nl + 1
+	}
+
+	lineEnd := len(fileContent)
+	if nl := bytes.IndexByte(fileContent[lineStart:], '\n'); nl >= 0 {
+		lineEnd = lineStart + nl
+	}
+
+	return lineStart + l.lspCharacterToByteOffset(fileContent[lineStart:lineEnd], int(pos.Character))
+}
+
+func (l *lsp) lspCharacterToByteOffset(line []byte, character int) int {
+	if character <= 0 {
+		return 0
+	}
+
+	switch l.positionEncoding {
+	case schema.PositionEncodingKindEnum.UTF8:
+		if character > len(line) {
+			return len(line)
+		}
+		return character
+	case schema.PositionEncodingKindEnum.UTF32:
+		offset := 0
+		for i := 0; i < character && offset < len(line); i++ {
+			_, size := utf8.DecodeRune(line[offset:])
+			offset += size
+		}
+		return offset
+	default:
+		offset := 0
+		remaining := character
+		for remaining > 0 && offset < len(line) {
+			r, size := utf8.DecodeRune(line[offset:])
+			units := utf16.RuneLen(r)
+			if units < 1 {
+				units = 1
+			}
+			if units > remaining {
+				break
+			}
+			remaining -= units
+			offset += size
+		}
+		return offset
+	}
+}
+
 func (l *lsp) filePathToLSP(filePath string) schema.DocumentUri {
 	return schema.DocumentUri(fmt.Sprintf("file://%d", filepath.ToSlash(filePath)))
 }

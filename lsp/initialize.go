@@ -415,10 +415,11 @@ func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) {
 
 		fileGroup.astCache = astCache
 		fileGroup.checker = typechecker
+		root := fileGroup.root
 		fileGroup.unlock()
 
 		wg.Go(func() {
-			typechecker.CheckFile(fileGroup.root)
+			typechecker.CheckFile(root)
 			typechecker.Ctx = l.ctx
 		})
 	}

@@ -13,6 +13,10 @@ func (l *lsp) handleNotification(msg *schema.ReceivedMessage) {
 		l.handleExitNotification()
 	case "textDocument/didOpen":
 		l.handleDocumentDidOpenNotification(msg)
+	case "textDocument/didChange":
+		l.handleDocumentDidChangeNotification(msg)
+	case "textDocument/didClose":
+		l.handleDocumentDidCloseNotification(msg)
 	default:
 		l.logger.Warn("received unknown notification", "method", method)
 	}
