@@ -5,6 +5,8 @@ import (
 
 	"github.com/elk-language/elk/lsp/schema"
 	"github.com/elk-language/elk/parser"
+	"github.com/elk-language/elk/parser/ast"
+	"github.com/elk-language/elk/types/checker"
 )
 
 func (l *lsp) handleDocumentDidOpenNotification(msg *schema.ReceivedMessage) {
@@ -43,21 +45,38 @@ func (l *lsp) handleDocumentDidOpenNotification(msg *schema.ReceivedMessage) {
 
 	l.fileCache.Map.Unlock()
 
-	l.recheckFile(file)
+	l.addCheckTask(&recheckFile{file: file, version: file.Version})
+	l.recheckFile(file, file.Version)
 }
 
-func (l *lsp) recheckFile(file *File) {
+func (l *lsp) recheckFile(file *File, version int) {
 	file.Lock()
 	defer file.Unlock()
 
+	if file.Version != version {
+		return
+	}
+
 	node := parser.Parse(file.Name, string(file.Content))
-	file.Node = node
+	file.ParsedNode = node
+
+	l.lock()
+	defer l.unlock()
 
 	for _, fileGroup := range l.fileGroups {
 		if !fileGroup.files.Contains(file.Name) {
 			continue
 		}
 
-		fileGroup.checker.RecheckFileForLSP(file.Node)
+		nodeCopy := ast.DeepCopyGeneric(node)
+		prevNode := fileGroup.astCache.GetAST(file.Name)
+		prevLSPData, _ := prevNode.LSPData.(*checker.LSPData)
+
+		fileGroup.checker.RecheckFileForLSP(nodeCopy)
+		lspData, _ := nodeCopy.LSPData.(*checker.LSPData)
+		if prevLSPData == nil || lspData != nil && lspData.Hash != prevLSPData.Hash {
+			l.addCheckTask(&recheckFileGroupsOfFile{file: file, version: file.Version})
+			break
+		}
 	}
 }

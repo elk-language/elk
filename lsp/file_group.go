@@ -21,6 +21,7 @@ const (
 // Each group has its own typechecker.
 type fileGroup struct {
 	checker     *checker.Checker
+	astCache    *ASTCache
 	root        string         // Path to the root file of this file group eg. the main.elk file of the program
 	files       ds.Set[string] // Set of files which are part of this group (imported by this group)
 	importGlobs ds.Set[string] // set of import globs used in this file group

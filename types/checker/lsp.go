@@ -342,7 +342,7 @@ func (l *LSPData) GetConstantCompletions(checker *Checker, name string, byteOffs
 				continue
 			}
 
-			doc := fmt.Sprintf("`%s` %s", constant.Inspect(), constant.DocComment())
+			doc := fmt.Sprintf("`%s` %s", constant.InspectSignature(), constant.DocComment())
 			result = append(result, &Completion{
 				Label:       constantNameString,
 				Value:       constantNameString,
@@ -560,7 +560,7 @@ func (c *Checker) GetConstantLookupCompletions(namespaceNode ast.ExpressionNode,
 			continue
 		}
 
-		doc := fmt.Sprintf("`%s` %s", constant.Inspect(), constant.DocComment())
+		doc := fmt.Sprintf("`%s` %s", constant.InspectSignature(), constant.DocComment())
 		result = append(result, &Completion{
 			Label:       constantNameString,
 			Value:       constantNameString,

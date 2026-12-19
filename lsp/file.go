@@ -29,7 +29,7 @@ func NewFileCache() *FileCache {
 
 func (c *FileCache) GetAST(sourceName string) *ast.ProgramNode {
 	file, _ := c.Map.Get(sourceName)
-	return file.Node
+	return file.ParsedNode
 }
 
 func (c *FileCache) GetASTParse(sourceName string) (*ast.ProgramNode, bool, error) {
@@ -38,12 +38,12 @@ func (c *FileCache) GetASTParse(sourceName string) (*ast.ProgramNode, bool, erro
 
 	file, ok := c.Map.GetUnsafe(sourceName)
 	if ok {
-		if file.Node != nil {
-			return file.Node, false, nil
+		if file.ParsedNode != nil {
+			return file.ParsedNode, false, nil
 		}
 
 		node := parser.Parse(sourceName, string(file.Content))
-		file.Node = node
+		file.ParsedNode = node
 		return node, true, nil
 	}
 
@@ -75,7 +75,7 @@ func (c *FileCache) SetAST(sourceName string, node *ast.ProgramNode) {
 
 	file, _ := c.Map.GetUnsafe(sourceName)
 	if file != nil {
-		file.Node = node
+		file.ParsedNode = node
 		return
 	}
 
@@ -92,11 +92,11 @@ func (c *FileCache) SetAST(sourceName string, node *ast.ProgramNode) {
 func (c *FileCache) AllASTs() iter.Seq2[string, *ast.ProgramNode] {
 	return func(yield func(string, *ast.ProgramNode) bool) {
 		for name, file := range c.Map.All() {
-			if file.Node == nil {
+			if file.ParsedNode == nil {
 				continue
 			}
 
-			if !yield(name, file.Node) {
+			if !yield(name, file.ParsedNode) {
 				break
 			}
 		}
@@ -117,28 +117,29 @@ func (c *FileCache) AllFilesForGroup(fileGroup *fileGroup) iter.Seq2[string, *Fi
 }
 
 type File struct {
-	Name    string
-	Version int
-	Content []byte
-	Node    *ast.ProgramNode
-	mu      sync.Mutex
+	Name            string
+	Version         int
+	Content         []byte
+	ParsedNode      *ast.ProgramNode
+	TypecheckCancel func()
+	mu              sync.Mutex
 }
 
 func NewFile(name string, content []byte, node *ast.ProgramNode) *File {
 	return &File{
-		Name:    name,
-		Content: content,
-		Node:    node,
-		Version: -1,
+		Name:       name,
+		Content:    content,
+		ParsedNode: node,
+		Version:    -1,
 	}
 }
 
 func NewFileWithVersion(name string, content []byte, node *ast.ProgramNode, version int) *File {
 	return &File{
-		Name:    name,
-		Content: content,
-		Node:    node,
-		Version: version,
+		Name:       name,
+		Content:    content,
+		ParsedNode: node,
+		Version:    version,
 	}
 }
 
@@ -148,6 +149,10 @@ func (f *File) Lock() {
 
 func (f *File) Unlock() {
 	f.mu.Unlock()
+}
+
+func (f *File) NodeCopy() *ast.ProgramNode {
+	return ast.DeepCopyGeneric(f.ParsedNode)
 }
 
 func (l *lsp) registerFileWatcher() {

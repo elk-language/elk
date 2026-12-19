@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"context"
 	"encoding/json/v2"
 	"fmt"
 	"os"
@@ -295,7 +296,9 @@ func (l *lsp) initFileGroup(kind fileGroupKind, rootGlob string) {
 			checker.LSPDataFlag | checker.LSPFlag,
 		),
 	)
+	typechecker.Ctx = l.ctx
 	typechecker.ASTCache = astCache
+	fg.astCache = astCache
 	fg.checker = typechecker
 
 	l.lock()
@@ -357,7 +360,9 @@ filePathsLoop:
 				checker.LSPDataFlag | checker.LSPFlag,
 			),
 		)
+		typechecker.Ctx = l.ctx
 		typechecker.ASTCache = astCache
+		fg.astCache = astCache
 		fg.checker = typechecker
 
 		l.lock()
@@ -366,6 +371,55 @@ filePathsLoop:
 
 		wg.Go(func() {
 			typechecker.CheckFile(fsPath)
+		})
+	}
+
+	wg.Wait()
+}
+
+func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) {
+	l.lock()
+	defer l.unlock()
+
+	file.Lock()
+
+	if file.Version != version {
+		return
+	}
+
+	if file.TypecheckCancel != nil {
+		file.TypecheckCancel()
+	}
+
+	checkContext, checkCancel := context.WithCancel(l.ctx)
+	file.TypecheckCancel = checkCancel
+
+	file.Unlock()
+
+	var wg sync.WaitGroup
+	for _, fileGroup := range l.fileGroups {
+		fileGroup.lock()
+		if !fileGroup.files.Contains(file.Name) {
+			fileGroup.unlock()
+			continue
+		}
+
+		astCache := NewASTCache(l.fileCache, fileGroup)
+		typechecker := checker.NewWithFlags(
+			bitfield.BitField32FromBitFlag(
+				checker.LSPDataFlag | checker.LSPFlag,
+			),
+		)
+		typechecker.ASTCache = astCache
+		typechecker.Ctx = checkContext
+
+		fileGroup.astCache = astCache
+		fileGroup.checker = typechecker
+		fileGroup.unlock()
+
+		wg.Go(func() {
+			typechecker.CheckFile(fileGroup.root)
+			typechecker.Ctx = l.ctx
 		})
 	}
 

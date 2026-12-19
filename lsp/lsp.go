@@ -31,6 +31,7 @@ type lsp struct {
 	fileGroups                                    []*fileGroup
 	logger                                        *slog.Logger
 	tasksChan                                     chan task
+	checkTasksChan                                chan checkTask
 	rootURI                                       string
 	positionEncoding                              schema.PositionEncodingKind
 	requestIDCounter                              int
@@ -72,6 +73,7 @@ func newLSP(logger *slog.Logger, ctx context.Context, cancel context.CancelFunc)
 		logger:                            logger,
 		positionEncoding:                  schema.PositionEncodingKindEnum.UTF16,
 		tasksChan:                         make(chan task, 50),
+		checkTasksChan:                    make(chan checkTask, 50),
 		fileCache:                         NewFileCache(),
 		semanticTokensAugmentSyntaxTokens: true,
 	}
@@ -139,5 +141,9 @@ func (l *lsp) run(in *bufio.Reader, out *bufio.Writer) {
 
 	l.Go(func() {
 		l.workTasks(out)
+	})
+
+	l.Go(func() {
+		l.workCheckTasks()
 	})
 }

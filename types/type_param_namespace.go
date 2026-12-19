@@ -172,24 +172,28 @@ func (t *TypeParamNamespace) ConstantString(name string) (*Constant, bool) {
 	return t.Constant(symbol.ToSymbol(name))
 }
 
-func (t *TypeParamNamespace) DefineConstant(docComment string, name symbol.Symbol, val Type, declaration string) {
-	t.constants[name] = NewConstant(
+func (t *TypeParamNamespace) DefineConstant(docComment string, name symbol.Symbol, val Type, declaration string) *Constant {
+	constant := NewConstant(
 		docComment,
 		name,
 		"",
 		val,
 		declaration,
 	)
+	t.constants[name] = constant
+	return constant
 }
 
-func (t *TypeParamNamespace) DefineConstantWithFullName(docComment string, name symbol.Symbol, fullName string, val Type, declaration string) {
-	t.constants[name] = NewConstant(
+func (t *TypeParamNamespace) DefineConstantWithFullName(docComment string, name symbol.Symbol, fullName string, val Type, declaration string) *Constant {
+	constant := NewConstant(
 		docComment,
 		name,
 		fullName,
 		val,
 		declaration,
 	)
+	t.constants[name] = constant
+	return constant
 }
 
 func (t *TypeParamNamespace) Subtypes() ConstantMap {
@@ -213,24 +217,28 @@ func (t *TypeParamNamespace) SubtypeString(name string) (*Constant, bool) {
 	return t.Subtype(symbol.ToSymbol(name))
 }
 
-func (t *TypeParamNamespace) DefineSubtype(name symbol.Symbol, val Type) {
-	t.subtypes[name] = NewConstant(
+func (t *TypeParamNamespace) DefineSubtype(name symbol.Symbol, val Type) *Constant {
+	constant := NewConstant(
 		"",
 		name,
 		"",
 		val,
 		"",
 	)
+	t.subtypes[name] = constant
+	return constant
 }
 
-func (t *TypeParamNamespace) DefineSubtypeWithFullName(name symbol.Symbol, fullName string, val Type) {
-	t.subtypes[name] = NewConstant(
+func (t *TypeParamNamespace) DefineSubtypeWithFullName(name symbol.Symbol, fullName string, val Type) *Constant {
+	constant := NewConstant(
 		"",
 		name,
 		"",
 		val,
 		"",
 	)
+	t.subtypes[name] = constant
+	return constant
 }
 
 func (t *TypeParamNamespace) Methods() MethodMap {

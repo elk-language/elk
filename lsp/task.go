@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"bufio"
+	"time"
 
 	"github.com/elk-language/elk/lsp/schema"
 )
@@ -45,6 +46,48 @@ func (l *lsp) workTasks(out *bufio.Writer) {
 				go l.initTypecheck()
 			case registerFileWatcherTask:
 				l.registerFileWatcher()
+			}
+		}
+	}
+}
+
+type checkTask interface {
+	checkTask()
+}
+
+func (l *lsp) addCheckTask(task checkTask) {
+	l.checkTasksChan <- task
+}
+
+type recheckFile struct {
+	file    *File
+	version int
+}
+
+func (*recheckFile) checkTask() {}
+
+type recheckFileGroupsOfFile struct {
+	file    *File
+	version int
+}
+
+func (*recheckFileGroupsOfFile) checkTask() {}
+
+const checkTaskDebounce = 300 * time.Millisecond
+
+func (l *lsp) workCheckTasks() {
+	for {
+		time.Sleep(checkTaskDebounce)
+
+		select {
+		case <-l.ctx.Done():
+			return
+		case task := <-l.checkTasksChan:
+			switch t := task.(type) {
+			case *recheckFile:
+				l.recheckFile(t.file, t.version)
+			case *recheckFileGroupsOfFile:
+				l.recheckAllFileGroupsOfFile(t.file, t.version)
 			}
 		}
 	}

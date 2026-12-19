@@ -52,16 +52,16 @@ type Namespace interface {
 	Constants() ConstantMap
 	Constant(name symbol.Symbol) (*Constant, bool)
 	ConstantString(name string) (*Constant, bool)
-	DefineConstant(docComment string, name symbol.Symbol, val Type, declaration string)
-	DefineConstantWithFullName(docComment string, name symbol.Symbol, fullName string, val Type, declaration string)
+	DefineConstant(docComment string, name symbol.Symbol, val Type, declaration string) *Constant
+	DefineConstantWithFullName(docComment string, name symbol.Symbol, fullName string, val Type, declaration string) *Constant
 
 	Subtypes() ConstantMap
 	Subtype(name symbol.Symbol) (*Constant, bool)
 	SubtypeString(name string) (*Constant, bool)
 	MustSubtype(name symbol.Symbol) Type
 	MustSubtypeString(name string) Type
-	DefineSubtype(name symbol.Symbol, val Type)
-	DefineSubtypeWithFullName(name symbol.Symbol, fullName string, val Type)
+	DefineSubtype(name symbol.Symbol, val Type) *Constant
+	DefineSubtypeWithFullName(name symbol.Symbol, fullName string, val Type) *Constant
 
 	Methods() MethodMap
 	Method(name symbol.Symbol) *Method

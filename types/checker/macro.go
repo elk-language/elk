@@ -51,6 +51,10 @@ func (c *Checker) RegisterMacroAppendExpression(loc *position.Location, key stri
 
 // Expand top level macros
 func (c *Checker) expandTopLevelMacrosInFile(filename string, node *ast.ProgramNode) {
+	if c.ctxDone() {
+		return
+	}
+
 	node.State = ast.EXPANDING_TOP_LEVEL_MACROS
 	if !c.IsLSPRecheck() {
 		for _, importPath := range node.ImportPaths {

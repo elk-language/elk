@@ -50,7 +50,7 @@ func (c *Constant) FullName() string {
 	return c.fullName
 }
 
-func (c *Constant) Inspect() string {
+func (c *Constant) InspectSignature() string {
 	return fmt.Sprintf("const %s: %s", c.FullName(), Inspect(c.Type))
 }
 
@@ -257,32 +257,36 @@ func (c *NamespaceBase) InstanceVariableString(name string) *InstanceVariable {
 	return c.instanceVariables[symbol.ToSymbol(name)]
 }
 
-func (c *NamespaceBase) DefineConstant(docComment string, name symbol.Symbol, val Type, declaration string) {
-	c.DefineConstantWithFullName(docComment, name, MakeFullConstantName(c.Name(), name.String()), val, declaration)
+func (c *NamespaceBase) DefineConstant(docComment string, name symbol.Symbol, val Type, declaration string) *Constant {
+	return c.DefineConstantWithFullName(docComment, name, MakeFullConstantName(c.Name(), name.String()), val, declaration)
 }
 
-func (c *NamespaceBase) DefineConstantWithFullName(docComment string, name symbol.Symbol, fullName string, val Type, declaration string) {
-	c.constants[name] = NewConstant(
+func (c *NamespaceBase) DefineConstantWithFullName(docComment string, name symbol.Symbol, fullName string, val Type, declaration string) *Constant {
+	constant := NewConstant(
 		docComment,
 		name,
 		fullName,
 		val,
 		declaration,
 	)
+	c.constants[name] = constant
+	return constant
 }
 
-func (c *NamespaceBase) DefineSubtype(name symbol.Symbol, val Type) {
-	c.DefineSubtypeWithFullName(name, MakeFullConstantName(c.Name(), name.String()), val)
+func (c *NamespaceBase) DefineSubtype(name symbol.Symbol, val Type) *Constant {
+	return c.DefineSubtypeWithFullName(name, MakeFullConstantName(c.Name(), name.String()), val)
 }
 
-func (c *NamespaceBase) DefineSubtypeWithFullName(name symbol.Symbol, fullName string, val Type) {
-	c.subtypes[name] = NewConstant(
+func (c *NamespaceBase) DefineSubtypeWithFullName(name symbol.Symbol, fullName string, val Type) *Constant {
+	constant := NewConstant(
 		"",
 		name,
 		fullName,
 		val,
 		"",
 	)
+	c.subtypes[name] = constant
+	return constant
 }
 
 func (c *NamespaceBase) SetMethod(name symbol.Symbol, method *Method) {

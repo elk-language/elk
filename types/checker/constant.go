@@ -115,7 +115,7 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 		)
 		return
 	}
-	container, constant, fullConstantName := c.resolveConstantForConstantDeclaration(node.Constant)
+	container, constantType, fullConstantName := c.resolveConstantForConstantDeclaration(node.Constant)
 	if container == nil {
 		node.SetType(types.Untyped{})
 		return
@@ -124,10 +124,12 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 	constantName := symbol.ToSymbol(extractConstantName(node.Constant))
 	node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
 
-	switch constant.(type) {
-	case *types.ConstantPlaceholder, nil:
-	default:
-		c.addRedeclaredConstantError(fullConstantName, node.Location())
+	if !c.IsLSPRecheck() {
+		switch constantType.(type) {
+		case *types.ConstantPlaceholder, nil:
+		default:
+			c.addRedeclaredConstantError(fullConstantName, node.Location())
+		}
 	}
 
 	if node.Initialiser == nil {
@@ -150,12 +152,13 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 			typ = declaredType
 		}
 
-		container.DefineConstant(node.DocComment(), constantName, typ, node.Location().FilePath)
+		constant := container.DefineConstant(node.DocComment(), constantName, typ, node.Location().FilePath)
 		if c.LSPData != nil {
 			c.LSPData.AddDeclaration(fullConstantName, node.DocComment(), node.Location())
+			c.LSPData.AddHashInput("%s", constant.InspectSignature())
 		}
 		node.SetType(typ)
-		c.replaceConstantPlaceholder(constant, typ)
+		c.replaceConstantPlaceholder(constantType, typ)
 		if c.shouldCompile() {
 			c.compiler.CompileConstantDeclaration(node, container, constantName)
 		}
@@ -173,13 +176,14 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 
 	node.TypeNode = c.checkTypeNode(node.TypeNode)
 	declaredType := c.TypeOf(node.TypeNode)
-	container.DefineConstant(node.DocComment(), constantName, declaredType, node.Location().FilePath)
+	constant := container.DefineConstant(node.DocComment(), constantName, declaredType, node.Location().FilePath)
 	if c.LSPData != nil {
 		c.LSPData.AddDeclaration(fullConstantName, node.DocComment(), node.Location())
+		c.LSPData.AddHashInput("%s", constant.InspectSignature())
 	}
 	node.SetType(declaredType)
 	c.registerConstantCheck(fullConstantName, constantName, container, node)
-	c.replaceConstantPlaceholder(constant, declaredType)
+	c.replaceConstantPlaceholder(constantType, declaredType)
 }
 
 // Check constant definitions

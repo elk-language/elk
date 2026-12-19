@@ -177,11 +177,11 @@ func (c *Callable) ConstantString(name string) (*Constant, bool) {
 	return nil, false
 }
 
-func (c *Callable) DefineConstant(docComment string, name symbol.Symbol, val Type, decl string) {
+func (c *Callable) DefineConstant(docComment string, name symbol.Symbol, val Type, decl string) *Constant {
 	panic("cannot define constants on callables")
 }
 
-func (c *Callable) DefineConstantWithFullName(docComment string, name symbol.Symbol, fullName string, val Type, decl string) {
+func (c *Callable) DefineConstantWithFullName(docComment string, name symbol.Symbol, fullName string, val Type, decl string) *Constant {
 	panic("cannot define constants on callables")
 }
 
@@ -205,11 +205,11 @@ func (c *Callable) MustSubtype(name symbol.Symbol) Type {
 	return nil
 }
 
-func (c *Callable) DefineSubtype(name symbol.Symbol, val Type) {
+func (c *Callable) DefineSubtype(name symbol.Symbol, val Type) *Constant {
 	panic("cannot define subtypes on callables")
 }
 
-func (c *Callable) DefineSubtypeWithFullName(name symbol.Symbol, fullName string, val Type) {
+func (c *Callable) DefineSubtypeWithFullName(name symbol.Symbol, fullName string, val Type) *Constant {
 	panic("cannot define subtypes on callables")
 }
 

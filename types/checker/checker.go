@@ -2,6 +2,7 @@
 package checker
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"iter"
@@ -170,6 +171,7 @@ type Checker struct {
 	*GlobalData
 	Filename                   string // name of the current source file
 	LSPData                    *LSPData
+	Ctx                        context.Context
 	globalDiagnostics          *diagnostic.SyncDiagnosticList // initial, global typechecking error list
 	currentDiagnostics         *diagnostic.SyncDiagnosticList // list of typechecking errors for the current file
 	runtimeEnv                 *types.GlobalEnvironment
@@ -230,6 +232,7 @@ func newChecker(filename string, globalEnv *types.GlobalEnvironment, flags bitfi
 		output:               output,
 		threadPool:           threadPool,
 		flags:                flags,
+		Ctx:                  context.Background(),
 	}
 	if threadPool == nil {
 		c.threadPool = vm.DefaultThreadPool
@@ -814,6 +817,15 @@ func (c *Checker) populateLSPData(node *ast.ProgramNode) {
 	}
 }
 
+func (c *Checker) ctxDone() bool {
+	select {
+	case <-c.Ctx.Done():
+		return true
+	default:
+		return false
+	}
+}
+
 func (c *Checker) RecheckFileForLSP(node *ast.ProgramNode) {
 	c.phase = initPhase
 	c.populateLSPData(node)
@@ -822,21 +834,38 @@ func (c *Checker) RecheckFileForLSP(node *ast.ProgramNode) {
 
 	c.recheckImportsForFile(c.Filename, node)
 	c.hoistNamespaceDefinitionsAndMacrosInFile(c.Filename, node)
+	if c.ctxDone() {
+		return
+	}
+
 	c.checkMacros()
 	c.checkTypeDefinitionsForMacros()
+	if c.ctxDone() {
+		return
+	}
 
 	c.expandTopLevelMacrosInFile(c.Filename, node)
 
 	c.checkNamespacePlaceholders()
 	c.checkTypeDefinitions()
+	if c.ctxDone() {
+		return
+	}
 
 	c.namespacesWithIvars = ds.NewOrderedMap[string, *namespaceWithIvarsData]()
 	c.hoistMethodDefinitionsInFile(c.Filename, node)
+	if c.ctxDone() {
+		return
+	}
+
 	c.phase = methodSignatureCheckPhase
 	c.checkAllSignatures()
 
 	c.checkConstantPlaceholders()
 	c.checkMethodPlaceholders()
+	if c.ctxDone() {
+		return
+	}
 
 	c.checkConstants()
 	c.checkMethodBodies()
@@ -844,6 +873,10 @@ func (c *Checker) RecheckFileForLSP(node *ast.ProgramNode) {
 	c.checkClassesWithIvars(node.Location())
 
 	c.checkMethodsInConstants()
+	if c.ctxDone() {
+		return
+	}
+
 	c.phase = expressionPhase
 	c.checkExpressionsInFile(c.Filename, node)
 
@@ -858,27 +891,54 @@ func (c *Checker) CheckProgram(node *ast.ProgramNode) compiler.Compiler {
 	c.phase = initPhase
 	c.populateLSPData(node)
 	c.checkBuiltinImports(node, &wg)
+	if c.ctxDone() {
+		return nil
+	}
 
 	// parse all files of the project concurrently
 	c.checkImportsForFile(c.Filename, node, &wg)
 	wg.Wait()
+	if c.ctxDone() {
+		return nil
+	}
+
 	c.initExtensions()
+	if c.ctxDone() {
+		return nil
+	}
 
 	c.initMacroCompiler(node.Location())
 	c.hoistNamespaceDefinitionsAndMacrosInFile(c.Filename, node)
+	if c.ctxDone() {
+		return nil
+	}
+
 	c.checkMacros()
 	c.checkTypeDefinitionsForMacros()
+	if c.ctxDone() {
+		return nil
+	}
 
 	// expand top-level macros
 	c.expandTopLevelMacrosInFile(c.Filename, node)
+	if c.ctxDone() {
+		return nil
+	}
 
 	c.checkNamespacePlaceholders()
 	c.initGlobalEnvCompiler(node.Location())
 	c.checkTypeDefinitions()
+	if c.ctxDone() {
+		return nil
+	}
 
 	c.switchToMainCompiler()
 	c.namespacesWithIvars = ds.NewOrderedMap[string, *namespaceWithIvarsData]()
 	c.hoistMethodDefinitionsInFile(c.Filename, node)
+	if c.ctxDone() {
+		return nil
+	}
+
 	c.phase = methodSignatureCheckPhase
 	c.checkAllSignatures()
 
@@ -886,13 +946,28 @@ func (c *Checker) CheckProgram(node *ast.ProgramNode) compiler.Compiler {
 	methodCompiler, offset := c.initMethodCompiler(node.Location())
 	c.checkConstantPlaceholders()
 	c.checkMethodPlaceholders()
+	if c.ctxDone() {
+		return nil
+	}
+
 	c.checkConstants()
 	c.checkMethodBodies()
+	if c.ctxDone() {
+		return nil
+	}
+
 	c.compileMethods(methodCompiler, offset, node.Location())
+	if c.ctxDone() {
+		return nil
+	}
 
 	c.checkClassesWithIvars(node.Location())
 
 	c.checkMethodsInConstants()
+	if c.ctxDone() {
+		return nil
+	}
+
 	c.phase = expressionPhase
 	c.checkExpressionsInFile(c.Filename, node)
 
@@ -1062,6 +1137,10 @@ func (c *Checker) setIsHeaderForPath(filePath string) {
 // are collected to a buffer and will be typechecked in a separate stage once all
 // types of the project have been registered.
 func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node *ast.ProgramNode) {
+	if c.ctxDone() {
+		return
+	}
+
 	node.State = ast.CHECKING_NAMESPACES
 
 	if !c.IsLSPRecheck() {
@@ -1106,6 +1185,10 @@ func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node
 // Method definitions are collected in a buffer and their bodies
 // will be checked in a later stage once all methods have been registered.
 func (c *Checker) hoistMethodDefinitionsInFile(filename string, node *ast.ProgramNode) {
+	if c.ctxDone() {
+		return
+	}
+
 	node.State = ast.CHECKING_METHODS
 
 	if !c.IsLSPRecheck() {
@@ -1148,6 +1231,10 @@ func (c *Checker) hoistMethodDefinitionsInFile(filename string, node *ast.Progra
 
 // Check top level code in a file
 func (c *Checker) checkExpressionsInFile(filename string, node *ast.ProgramNode) {
+	if c.ctxDone() {
+		return
+	}
+
 	node.State = ast.CHECKING_EXPRESSIONS
 
 	if !c.IsLSPRecheck() {
@@ -1273,6 +1360,10 @@ func (c *Checker) prependTestImports(fileName string, program *ast.ProgramNode) 
 }
 
 func (c *Checker) checkImportsForFile(fileName string, program *ast.ProgramNode, wg *sync.WaitGroup) {
+	if c.ctxDone() {
+		return
+	}
+
 	c.AddAST(fileName, program)
 
 	c.prependTestImports(fileName, program)

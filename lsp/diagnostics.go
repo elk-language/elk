@@ -23,7 +23,7 @@ func (l *lsp) publishDiagnosticsForFile(file *File) {
 	file.Lock()
 	defer file.Unlock()
 
-	diagnostics := file.Node.Diagnostics
+	diagnostics := file.ParsedNode.Diagnostics
 	diagnostics.Lock()
 	defer diagnostics.Unlock()
 
