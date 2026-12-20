@@ -52,7 +52,7 @@ func (m *OrderedHashSet[V]) Copy() *OrderedHashSet[V] {
 // Set adds a new key value pair or sets an existing
 // key to the given value
 func (s *OrderedHashSet[V]) Add(val V) bool {
-	added := s.Add(val)
+	added := s.data.Add(val)
 	if added {
 		s.order = append(s.order, val)
 	}
@@ -61,7 +61,7 @@ func (s *OrderedHashSet[V]) Add(val V) bool {
 }
 
 func (s *OrderedHashSet[V]) Contains(v V) bool {
-	return s.Contains(v)
+	return s.data.Contains(v)
 }
 
 func (s *OrderedHashSet[V]) Get(v V) (result V, ok bool) {

@@ -40,7 +40,7 @@ func (l *lsp) handleInitializeRequest(msg *schema.ReceivedMessage) {
 	var request schema.InitializeRequest
 	err := json.Unmarshal(msg.Content, &request)
 	if err != nil {
-		l.logger.Warn("invalid server state for initialize request", "state", l.state)
+		l.logger.Warn("cannot decode initialize request", "err", err)
 
 		l.addWriteMessageTask(
 			buildErrorResponse(
@@ -54,7 +54,7 @@ func (l *lsp) handleInitializeRequest(msg *schema.ReceivedMessage) {
 
 	params := request.Params
 	if params.RootUri != nil {
-		l.rootURI = string(*params.RootUri)
+		l.rootURI = l.lspURIToFilePath(*params.RootUri)
 	} else if params.RootPath != nil {
 		l.rootURI = string(*params.RootPath)
 	}
@@ -291,11 +291,20 @@ func (l *lsp) initFileGroup(kind fileGroupKind, rootGlob string) {
 	fsPath := fsPaths[0]
 	fg := newFileGroup(fsPath, kind)
 	astCache := NewASTCache(l.fileCache, fg)
-	typechecker := checker.NewWithFlags(
-		bitfield.BitField32FromBitFlag(
+
+	var flags bitfield.BitField32
+
+	switch kind {
+	case fileGroupKindSingletonTest, fileGroupKindTest:
+		flags = bitfield.BitField32FromBitFlag(
+			checker.LSPDataFlag | checker.LSPFlag | checker.TestSuiteFlag | checker.TestFileFlag,
+		)
+	default:
+		flags = bitfield.BitField32FromBitFlag(
 			checker.LSPDataFlag | checker.LSPFlag,
-		),
-	)
+		)
+	}
+	typechecker := checker.NewWithFlags(flags)
 	typechecker.Ctx = l.ctx
 	typechecker.ASTCache = astCache
 	fg.astCache = astCache
@@ -389,6 +398,7 @@ func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) {
 
 	if file.TypecheckCancel != nil {
 		file.TypecheckCancel()
+		file.TypecheckCancel = nil
 	}
 
 	checkContext, checkCancel := context.WithCancel(l.ctx)

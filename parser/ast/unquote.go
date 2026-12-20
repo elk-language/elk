@@ -75,7 +75,15 @@ func (n *UnquoteNode) MacroType(env *types.GlobalEnvironment) types.Type {
 }
 
 func (n *UnquoteNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	if args == nil || len(*args) == 0 {
+	if args == nil {
+		return &UnquoteNode{
+			loc:        n.loc,
+			Kind:       n.Kind,
+			Expression: n.Expression.splice(loc, args, unquote).(ExpressionNode),
+		}
+	}
+
+	if len(*args) == 0 {
 		panic("too few arguments for splicing AST nodes")
 	}
 

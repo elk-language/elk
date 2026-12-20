@@ -121,6 +121,7 @@ func compileCommand() *cobra.Command {
 
 // Build the `elk lsp` command.
 func lspCommand() *cobra.Command {
+	var stdio bool
 	cmd := &cobra.Command{
 		Use:   "lsp",
 		Short: "Start the Elk LSP",
@@ -130,6 +131,8 @@ func lspCommand() *cobra.Command {
 		},
 	}
 
+	flags := cmd.Flags()
+	flags.BoolVar(&stdio, "stdio", true, "use stdout and stdin")
 	return cmd
 }
 

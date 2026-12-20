@@ -117,9 +117,10 @@ func (c *FileCache) AllFilesForGroup(fileGroup *fileGroup) iter.Seq2[string, *Fi
 }
 
 type File struct {
-	Name            string
-	Version         int
-	Content         []byte
+	Name    string
+	Version int
+	Content []byte
+	// Pure syntactic AST node with no type information
 	ParsedNode      *ast.ProgramNode
 	TypecheckCancel func()
 	mu              sync.Mutex

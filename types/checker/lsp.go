@@ -104,6 +104,7 @@ func NewLSPData() *LSPData {
 	return &LSPData{
 		Declarations: concurrent.MakeMap[string, []*Declaration](),
 		Uses:         concurrent.MakeMap[string, []*position.Location](),
+		HashInput:    concurrent.MakeSet[string](),
 	}
 }
 

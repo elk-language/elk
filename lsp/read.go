@@ -30,7 +30,17 @@ func (l *lsp) workRead(in *bufio.Reader) {
 			continue
 		}
 
-		l.logger.Info("received LSP message", "method", receivedMsg.Base.Method, "bytes", len(receivedMsg.Content))
+		kind := receivedMsg.Base.Kind()
+		switch kind {
+		case schema.MessageKindEnum.Notification:
+			l.logger.Info("received LSP message", "kind", receivedMsg.Base.Kind(), "method", *receivedMsg.Base.Method, "bytes", len(receivedMsg.Content))
+		case schema.MessageKindEnum.Request:
+			l.logger.Info("received LSP message", "kind", receivedMsg.Base.Kind(), "method", *receivedMsg.Base.Method, "bytes", len(receivedMsg.Content))
+		case schema.MessageKindEnum.Response:
+			l.logger.Info("received LSP message", "kind", receivedMsg.Base.Kind(), "id", *receivedMsg.Base.ID, "bytes", len(receivedMsg.Content))
+		default:
+			l.logger.Info("received invalid LSP message", "bytes", len(receivedMsg.Content))
+		}
 
 		ok := l.Go(func() {
 			l.handleMessage(receivedMsg)

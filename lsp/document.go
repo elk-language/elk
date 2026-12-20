@@ -156,21 +156,25 @@ func (l *lsp) handleDocumentDidCloseNotification(msg *schema.ReceivedMessage) {
 }
 
 func (l *lsp) recheckFile(file *File, version int) {
+	l.logger.Info("rechecking file", "path", file.Name, "version", version)
 	file.Lock()
 
 	if file.Version != version {
+		l.logger.Info("dropping file recheck for old version", "currentVersion", file.Version, "version", version)
+		file.Unlock()
 		return
 	}
 
 	if file.TypecheckCancel != nil {
+		l.logger.Info("cancelling previous file recheck", "path", file.Name, "version", version)
 		file.TypecheckCancel()
+		file.TypecheckCancel = nil
 	}
 
 	node := parser.Parse(file.Name, string(file.Content))
 	file.ParsedNode = node
 
 	l.lock()
-	defer l.unlock()
 
 	typecheckCancelCtx, typecheckCancel := context.WithCancel(l.ctx)
 	file.TypecheckCancel = typecheckCancel
@@ -184,7 +188,10 @@ func (l *lsp) recheckFile(file *File, version int) {
 
 		select {
 		case <-typecheckCancelCtx.Done():
+			l.logger.Info("terminating cancelled file recheck", "path", file.Name, "version", version)
+			fileGroup.unlock()
 			file.Unlock()
+			l.unlock()
 			return
 		default:
 		}
@@ -195,23 +202,40 @@ func (l *lsp) recheckFile(file *File, version int) {
 
 		typechecker := fileGroup.checker
 		typechecker.Ctx = typecheckCancelCtx
+		typechecker.SetLSPRecheck(true)
+		typechecker.Filename = file.Name
+		fileGroup.unlock()
 
-		fileGroup.checker.RecheckFileForLSP(nodeCopy)
+		typechecker.RecheckFileForLSP(nodeCopy)
+
 		select {
 		case <-typecheckCancelCtx.Done():
+			l.logger.Info("terminating cancelled file recheck", "path", file.Name, "version", version)
 			file.Unlock()
+			l.unlock()
 			return
 		default:
 		}
 
 		lspData, _ := nodeCopy.LSPData.(*checker.LSPData)
 		if prevLSPData == nil || lspData != nil && lspData.Hash != prevLSPData.Hash {
+			l.logger.Info("different signature hash after file recheck", "path", file.Name, "version", version)
 			l.addCheckTask(&recheckFileGroupsOfFile{file: file, version: file.Version})
 			break
 		}
 	}
 
+	l.unlock()
+
+	select {
+	case <-typecheckCancelCtx.Done():
+		l.logger.Info("terminating cancelled file recheck", "path", file.Name, "version", version)
+		file.Unlock()
+		return
+	default:
+	}
+
 	file.Unlock()
 
-	l.publishDiagnostics()
+	l.publishDiagnosticsForFile(file)
 }

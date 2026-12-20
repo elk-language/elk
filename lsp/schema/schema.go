@@ -51,6 +51,21 @@ var MessageKindEnum = struct {
 	Notification: 3,
 }
 
+func (k MessageKind) String() string {
+	switch k {
+	case MessageKindEnum.Request:
+		return "request"
+	case MessageKindEnum.Response:
+		return "response"
+	case MessageKindEnum.Notification:
+		return "notification"
+	case MessageKindEnum.Invalid:
+		return "invalid"
+	default:
+		return "unknown"
+	}
+}
+
 func (m *AbstractMessage) Kind() MessageKind {
 	if m.Method == nil {
 		if m.ID != nil {
@@ -96,6 +111,24 @@ type RequestMessage struct {
 	Method string `json:"method"`
 }
 
+var _ RequestMessageInterface = RequestMessage{}
+
+func (r RequestMessage) GetID() ID {
+	return r.ID
+}
+
+func (r RequestMessage) GetMethod() string {
+	return r.Method
+}
+
+func (r RequestMessage) Request() {}
+
+type RequestMessageInterface interface {
+	GetID() ID
+	GetMethod() string
+	Request()
+}
+
 type ResponseMessage struct {
 	Message
 
@@ -108,6 +141,41 @@ type ResponseMessage struct {
 	 * The error object in case a request fails.
 	 */
 	Error *ResponseError `json:"error,omitempty"`
+}
+
+var _ ResponseMessageInterface = ResponseMessage{}
+
+func (r ResponseMessage) GetID() *ID {
+	return r.ID
+}
+
+func (r ResponseMessage) GetError() *ResponseError {
+	return r.Error
+}
+
+func (r ResponseMessage) Response() {}
+
+type ResponseMessageInterface interface {
+	GetID() *ID
+	GetError() *ResponseError
+	Response()
+}
+
+type NotificationMessage struct {
+	MessageWithMethod
+}
+
+var _ NotificationMessageInterface = NotificationMessage{}
+
+func (r NotificationMessage) GetMethod() string {
+	return r.Method
+}
+
+func (r NotificationMessage) Notification() {}
+
+type NotificationMessageInterface interface {
+	GetMethod() string
+	Notification()
 }
 
 type ResponseError struct {
@@ -240,10 +308,6 @@ var ErrorCodesEnum = struct {
 	ContentModified:                -32801,
 	RequestCancelled:               -32800,
 	LspReservedErrorRangeEnd:       -32800,
-}
-
-type NotificationMessage struct {
-	MessageWithMethod
 }
 
 type ProgressToken string

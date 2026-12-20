@@ -3,6 +3,7 @@ package diagnostic
 import (
 	"encoding/binary"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 	"sync"
@@ -390,6 +391,32 @@ func (e *SyncDiagnosticList) Clear() {
 		return
 	}
 	e.DiagnosticList = e.DiagnosticList[0:0]
+}
+
+func (e *SyncDiagnosticList) All() iter.Seq2[int, *Diagnostic] {
+	return func(yield func(int, *Diagnostic) bool) {
+		e.Lock()
+		defer e.Unlock()
+
+		for i, diagnostic := range e.DiagnosticList {
+			if !yield(i, diagnostic) {
+				break
+			}
+		}
+	}
+}
+
+func (e *SyncDiagnosticList) Values() iter.Seq[*Diagnostic] {
+	return func(yield func(*Diagnostic) bool) {
+		e.Lock()
+		defer e.Unlock()
+
+		for _, diagnostic := range e.DiagnosticList {
+			if !yield(diagnostic) {
+				break
+			}
+		}
+	}
 }
 
 func (e *SyncDiagnosticList) IsFailure() bool {

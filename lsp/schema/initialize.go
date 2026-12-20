@@ -1583,14 +1583,18 @@ type ClientSemanticTokensRequestOptions struct {
 	/**
 	 * The client will send the `textDocument/semanticTokens/range` request if
 	 * the server provides a corresponding handler.
+	 *
+	 * Union: `boolean | {}`
 	 */
-	Range *bool `json:"range,omitempty"`
+	Range LSPAny `json:"range,omitempty"`
 
 	/**
 	 * The client will send the `textDocument/semanticTokens/full` request if
 	 * the server provides a corresponding handler.
+	 *
+	 * Union: `boolean | ClientSemanticTokensRequestFullDelta`
 	 */
-	Full *bool `json:"full,omitempty"`
+	Full LSPAny `json:"full,omitempty"`
 }
 
 type ClientSemanticTokensRequestFullDelta struct {

@@ -8,6 +8,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/elk-language/elk/ds"
 	"github.com/elk-language/elk/lsp/schema"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/position/diagnostic"
@@ -23,16 +24,32 @@ func (l *lsp) publishDiagnosticsForFile(file *File) {
 	file.Lock()
 	defer file.Unlock()
 
-	diagnostics := file.ParsedNode.Diagnostics
-	diagnostics.Lock()
-	defer diagnostics.Unlock()
+	l.lock()
 
-	if file.Version == -1 && diagnostics.Length() == 0 {
+	diagnosticSet := ds.NewOrderedHashSet[*diagnostic.Diagnostic](5)
+	for _, fileGroup := range l.fileGroups {
+		fileGroup.lock()
+
+		node, ok := fileGroup.astCache.Map.Get(file.Name)
+		if !ok {
+			fileGroup.unlock()
+			continue
+		}
+
+		for diagnostic := range node.Diagnostics.Values() {
+			diagnosticSet.Add(diagnostic)
+		}
+		fileGroup.unlock()
+	}
+
+	l.unlock()
+
+	if file.Version == -1 && diagnosticSet.Len() == 0 {
 		return
 	}
 
-	lspDiagnostics := make([]*schema.Diagnostic, 0, diagnostics.Length())
-	for _, diagnostic := range diagnostics.DiagnosticList {
+	lspDiagnostics := make([]*schema.Diagnostic, 0, diagnosticSet.Len())
+	for diagnostic := range diagnosticSet.Values() {
 		lspDiagnostics = append(
 			lspDiagnostics,
 			l.diagnosticToLSP(diagnostic, file),
@@ -187,18 +204,15 @@ func (l *lsp) lspCharacterToByteOffset(line []byte, character int) int {
 	}
 }
 
+const URIFilePrefix = "file://"
+
 func (l *lsp) filePathToLSP(filePath string) schema.DocumentUri {
-	return schema.DocumentUri(fmt.Sprintf("file://%s", filepath.ToSlash(filePath)))
+	return schema.DocumentUri(fmt.Sprintf("%s%s", URIFilePrefix, filepath.ToSlash(filePath)))
 }
 
 func (l *lsp) lspURIToFilePath(uri schema.DocumentUri) string {
-	path, err := filepath.Localize(strings.TrimPrefix(string(uri), "file://"))
-	if err != nil {
-		l.logger.Error("cannot localize LSP URI", "uri", uri)
-		return string(uri)
-	}
-
-	return path
+	trimmed := strings.TrimPrefix(string(uri), URIFilePrefix)
+	return filepath.FromSlash(trimmed)
 }
 
 func (l *lsp) diagnosticMessageToLSP(message string) schema.LSPAny {

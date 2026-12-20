@@ -55,6 +55,9 @@ expand: fmt
 inspect: fmt
 	go run -tags debug ./cmd/elk repl --inspect-stack
 
+lsp: fmt
+	go run -tags debug ./cmd/elk lsp
+
 licenses:
 	rm -rf licenses/
 	go-licenses save ./... --save_path="licenses/"

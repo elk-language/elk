@@ -803,6 +803,10 @@ func (c *Checker) checkBuiltinImports(node *ast.ProgramNode, wg *sync.WaitGroup)
 }
 
 func (c *Checker) populateLSPData(node *ast.ProgramNode) {
+	if node.LSPData == nil && c.IsLSP() {
+		node.LSPData = NewLSPData()
+	}
+
 	if node.LSPData != nil {
 		c.LSPData = node.LSPData.(*LSPData)
 		for _, localEnv := range c.localEnvs {
@@ -827,6 +831,11 @@ func (c *Checker) ctxDone() bool {
 }
 
 func (c *Checker) RecheckFileForLSP(node *ast.ProgramNode) {
+	c.LSPData = NewLSPData()
+	c.methodBodyChecks = nil
+	c.macroChecks = nil
+	c.signatureChecks = ds.NewOrderedMap[string, *[]signatureCheckEntry]()
+
 	c.phase = initPhase
 	c.populateLSPData(node)
 
@@ -1018,7 +1027,7 @@ func (c *Checker) shouldCompileMacro() bool {
 
 // Create a new compiler that will define all methods
 func (c *Checker) initMethodCompiler(location *position.Location) (compiler.Compiler, int) {
-	if c.IsHeader() || c.IsREPLAutocomplete() || c.IsFailure() {
+	if c.IsLSP() || c.IsHeader() || c.IsREPLAutocomplete() || c.IsFailure() {
 		return nil, 0
 	}
 	return c.compiler.InitMethodCompiler(location)
@@ -1102,7 +1111,8 @@ func (c *Checker) checkClassesWithIvars(loc *position.Location) {
 }
 
 func (c *Checker) CheckFile(filename string) compiler.Compiler {
-	bytes, err := os.ReadFile(filename)
+	c.Filename = filename
+	node, new, err := c.ASTCache.GetASTParse(filename)
 	if err != nil {
 		c.addFailure(
 			fmt.Sprintf(
@@ -1113,9 +1123,7 @@ func (c *Checker) CheckFile(filename string) compiler.Compiler {
 		)
 	}
 
-	source := string(bytes)
-	node := parser.Parse(filename, source)
-	if c.HasLSPData() {
+	if c.HasLSPData() && new {
 		node.LSPData = NewLSPData()
 	}
 
@@ -1365,7 +1373,6 @@ func (c *Checker) checkImportsForFile(fileName string, program *ast.ProgramNode,
 	}
 
 	c.AddAST(fileName, program)
-
 	c.prependTestImports(fileName, program)
 
 	imports := c.hoistImports(program.Body, fileName)
@@ -1379,6 +1386,11 @@ func (c *Checker) checkImportsForFile(fileName string, program *ast.ProgramNode,
 }
 
 func (c *Checker) recheckImportsForFile(fileName string, program *ast.ProgramNode) {
+	if c.ctxDone() {
+		return
+	}
+
+	c.AddAST(fileName, program)
 	c.prependTestImports(fileName, program)
 
 	for _, statement := range program.Body {

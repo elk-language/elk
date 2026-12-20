@@ -12,7 +12,8 @@ import (
 type ASTCache struct {
 	FileCache *FileCache
 	fileGroup *fileGroup
-	Map       *concurrent.OrderedMap[string, *ast.ProgramNode]
+	// Map that stores typed AST nodes modified by the typechecker
+	Map *concurrent.OrderedMap[string, *ast.ProgramNode]
 }
 
 var _ checker.ASTCache = &ASTCache{}
@@ -54,18 +55,25 @@ func (c *ASTCache) GetASTParse(sourceName string) (*ast.ProgramNode, bool, error
 		return nil, false, err
 	}
 
-	node = ast.DeepCopyGeneric(node)
+	nodeCopy := ast.DeepCopyGeneric(node)
 	c.fileGroup.lock()
 	defer c.fileGroup.unlock()
 
 	c.fileGroup.files.Add(sourceName)
-	c.Map.SetUnsafe(sourceName, node)
+	c.Map.SetUnsafe(sourceName, nodeCopy)
 
-	return node, new, err
+	return nodeCopy, new, err
 }
 
 func (c *ASTCache) SetAST(sourceName string, node *ast.ProgramNode) {
-	panic("cannot use SetAST on an LSP AST Cache")
+	nodeCopy := ast.DeepCopyGeneric(node)
+	c.Map.Set(sourceName, node)
+	c.FileCache.SetAST(sourceName, nodeCopy)
+
+	c.fileGroup.lock()
+	defer c.fileGroup.unlock()
+
+	c.fileGroup.files.Add(sourceName)
 }
 
 func (c *ASTCache) AllASTs() iter.Seq2[string, *ast.ProgramNode] {
