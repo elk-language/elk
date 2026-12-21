@@ -74,7 +74,7 @@ type DidChangeTextDocumentParams struct {
 	 * - apply the `TextDocumentContentChangeEvent`s in a single notification
 	 *   in the order you receive them.
 	 */
-	ContentChanges []TextDocumentContentChangeEvent `json:"contentChanges"`
+	ContentChanges []*TextDocumentContentChangeEvent `json:"contentChanges"`
 }
 
 type VersionedTextDocumentIdentifier struct {
@@ -102,30 +102,21 @@ type TextDocumentIdentifier struct {
  *
  * Union: `TextDocumentContentChangePartial | TextDocumentContentChangeWholeDocument`
  */
-type TextDocumentContentChangeEvent = LSPAny
-
-type TextDocumentContentChangePartial struct {
+type TextDocumentContentChangeEvent struct {
 	/**
 	 * The range of the document that changed.
 	 */
-	Range *Range `json:"range"`
+	Range *Range `json:"range,omitempty"`
 
 	/**
-	 * The optional length of the range that got replaced.
-	 *
-	 * @deprecated use range instead.
+	* The optional length of the range that got replaced.
+	*
+	* @deprecated use range instead.
 	 */
 	RangeLength *UInteger `json:"rangeLength,omitempty"`
 
 	/**
-	 * The new text for the provided range.
-	 */
-	Text string `json:"text"`
-}
-
-type TextDocumentContentChangeWholeDocument struct {
-	/**
-	 * The new text of the whole document.
+	* The new text for the provided range.
 	 */
 	Text string `json:"text"`
 }

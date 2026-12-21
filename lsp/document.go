@@ -93,17 +93,17 @@ func (l *lsp) handleDocumentDidChangeNotification(msg *schema.ReceivedMessage) {
 
 	file.Lock()
 	for _, contentChange := range notification.Params.ContentChanges {
-		switch contentChange := contentChange.(type) {
-		case *schema.TextDocumentContentChangeWholeDocument:
-			file.Content = []byte(contentChange.Text)
-		case *schema.TextDocumentContentChangePartial:
-			start, end := l.lspRangeToByteOffsets(contentChange.Range, file)
+		rng := contentChange.Range
+		if rng != nil {
+			start, end := l.lspRangeToByteOffsets(rng, file)
 
 			var buf bytes.Buffer
 			buf.Write(file.Content[:start])
 			buf.WriteString(contentChange.Text)
 			buf.Write(file.Content[end:])
 			file.Content = buf.Bytes()
+		} else {
+			file.Content = []byte(contentChange.Text)
 		}
 	}
 	file.Version = int(doc.Version)

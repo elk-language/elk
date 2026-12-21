@@ -1974,7 +1974,7 @@ type ServerCapabilities struct {
 	 *
 	 * Union: `NotebookDocumentSyncOptions | NotebookDocumentSyncRegistrationOptions`
 	 */
-	NotebookDocumentSync LSPAny `json:"notebookDocumentSync,omitempty"`
+	NotebookDocumentSync *NotebookDocumentSyncRegistrationOptions `json:"notebookDocumentSync,omitempty"`
 
 	/**
 	 * The server provides completion support.
@@ -2293,7 +2293,7 @@ type NotebookDocumentSyncOptions struct {
 	 *
 	 * Union: `NotebookDocumentFilterWithNotebook | NotebookDocumentFilterWithCells`
 	 */
-	NotebookSelector []LSPAny `json:"notebookSelector"`
+	NotebookSelector []*NotebookDocumentFilterWithNotebook `json:"notebookSelector"`
 
 	/**
 	 * Whether save notifications should be forwarded to
@@ -2319,72 +2319,6 @@ type NotebookDocumentFilterWithNotebook struct {
 }
 
 /**
- * A notebook document filter where `notebookType` is required field.
- *
- * @since 3.18.0
- */
-type NotebookDocumentFilterNotebookType struct {
-	/**
-	 * The type of the enclosing notebook.
-	 */
-	NotebookType string `json:"notebookType"`
-
-	/**
-	 * A Uri {@link Uri.scheme scheme}, like `file` or `untitled`.
-	 */
-	Scheme *string `json:"scheme,omitempty"`
-
-	/**
-	 * A glob pattern.
-	 */
-	Pattern GlobPattern `json:"pattern,omitempty"`
-}
-
-/**
- * A notebook document filter where `scheme` is required field.
- *
- * @since 3.18.0
- */
-type NotebookDocumentFilterScheme struct {
-	/**
-	 * The type of the enclosing notebook.
-	 */
-	NotebookType *string `json:"notebookType,omitempty"`
-
-	/**
-	 * A Uri {@link Uri.scheme scheme}, like `file` or `untitled`.
-	 */
-	Scheme string `json:"scheme"`
-
-	/**
-	 * A glob pattern.
-	 */
-	Pattern GlobPattern `json:"pattern,omitempty"`
-}
-
-/**
- * A notebook document filter where `pattern` is required field.
- *
- * @since 3.18.0
- */
-type NotebookDocumentFilterPattern struct {
-	/**
-	 * The type of the enclosing notebook.
-	 */
-	NotebookType *string `json:"notebookType,omitempty"`
-
-	/**
-	 * A Uri {@link Uri.scheme scheme}, like `file` or `untitled`.
-	 */
-	Scheme *string `json:"scheme,omitempty"`
-
-	/**
-	 * A glob pattern.
-	 */
-	Pattern GlobPattern `json:"pattern"`
-}
-
-/**
  * A notebook document filter denotes a notebook document by
  * different properties. The properties will be match
  * against the notebook's URI (same as with documents)
@@ -2393,7 +2327,22 @@ type NotebookDocumentFilterPattern struct {
  *
  * Union: `NotebookDocumentFilterNotebookType | NotebookDocumentFilterScheme | NotebookDocumentFilterPattern`
  */
-type NotebookDocumentFilter = LSPAny
+type NotebookDocumentFilter struct {
+	/**
+	 * The type of the enclosing notebook.
+	 */
+	NotebookType *string `json:"notebookType"`
+
+	/**
+	 * A Uri {@link Uri.scheme scheme}, like `file` or `untitled`.
+	 */
+	Scheme *string `json:"scheme,omitempty"`
+
+	/**
+	 * A glob pattern.
+	 */
+	Pattern *GlobPattern `json:"pattern,omitempty"`
+}
 
 /**
  * The pattern to watch relative to the base path. Glob patterns can have
