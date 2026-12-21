@@ -50,7 +50,7 @@ func (c *ASTCache) GetASTParse(sourceName string) (*ast.ProgramNode, bool, error
 		return node, false, nil
 	}
 
-	node, new, err := c.FileCache.GetASTParse(sourceName)
+	node, _, err := c.FileCache.GetASTParse(sourceName)
 	if err != nil {
 		return nil, false, err
 	}
@@ -62,7 +62,7 @@ func (c *ASTCache) GetASTParse(sourceName string) (*ast.ProgramNode, bool, error
 	c.fileGroup.files.Add(sourceName)
 	c.Map.SetUnsafe(sourceName, nodeCopy)
 
-	return nodeCopy, new, err
+	return nodeCopy, true, err
 }
 
 func (c *ASTCache) SetAST(sourceName string, node *ast.ProgramNode) {

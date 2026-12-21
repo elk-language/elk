@@ -7,3 +7,4 @@ out
 .elk_breakpoint_history
 .elk_repl_history
 log
+.elk_lsp_log

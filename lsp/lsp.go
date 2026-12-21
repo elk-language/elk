@@ -97,6 +97,8 @@ func (l *lsp) nextRequestId() schema.ID {
 	return schema.NewIntegerID(schema.Integer(id))
 }
 
+const logfileName = ".elk_lsp_log"
+
 func (l *lsp) Go(fn func()) bool {
 	l.lock()
 	if l.state == lspStateShutdown {
@@ -116,7 +118,7 @@ func (l *lsp) Go(fn func()) bool {
 }
 
 func Start() {
-	logfile, err := os.OpenFile(".elk-lsp-log", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0666)
+	logfile, err := os.OpenFile(logfileName, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0666)
 	if err != nil {
 		panic(fmt.Sprintf("LSP open log file error: %s", err))
 	}

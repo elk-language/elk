@@ -293,7 +293,6 @@ func (l *lsp) initFileGroup(kind fileGroupKind, rootGlob string) {
 	astCache := NewASTCache(l.fileCache, fg)
 
 	var flags bitfield.BitField32
-
 	switch kind {
 	case fileGroupKindSingletonTest, fileGroupKindTest:
 		flags = bitfield.BitField32FromBitFlag(
@@ -357,11 +356,18 @@ filePathsLoop:
 	for _, fsPath := range fsPaths {
 		fg := newFileGroup(fsPath, kind)
 		astCache := NewASTCache(l.fileCache, fg)
-		typechecker := checker.NewWithFlags(
-			bitfield.BitField32FromBitFlag(
+		var flags bitfield.BitField32
+		switch kind {
+		case fileGroupKindSingletonTest, fileGroupKindTest:
+			flags = bitfield.BitField32FromBitFlag(
+				checker.LSPDataFlag | checker.LSPFlag | checker.TestSuiteFlag | checker.TestFileFlag,
+			)
+		default:
+			flags = bitfield.BitField32FromBitFlag(
 				checker.LSPDataFlag | checker.LSPFlag,
-			),
-		)
+			)
+		}
+		typechecker := checker.NewWithFlags(flags)
 		typechecker.Ctx = l.ctx
 		typechecker.ASTCache = astCache
 		fg.astCache = astCache
@@ -384,6 +390,7 @@ func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) bool {
 	file.Lock()
 
 	if file.Version != version {
+		file.Unlock()
 		return true
 	}
 
@@ -407,16 +414,24 @@ func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) bool {
 
 		select {
 		case <-checkContext.Done():
+			fileGroup.unlock()
 			return true
 		default:
 		}
 
 		astCache := NewASTCache(l.fileCache, fileGroup)
-		typechecker := checker.NewWithFlags(
-			bitfield.BitField32FromBitFlag(
+		var flags bitfield.BitField32
+		switch fileGroup.kind {
+		case fileGroupKindSingletonTest, fileGroupKindTest:
+			flags = bitfield.BitField32FromBitFlag(
+				checker.LSPDataFlag | checker.LSPFlag | checker.TestSuiteFlag | checker.TestFileFlag,
+			)
+		default:
+			flags = bitfield.BitField32FromBitFlag(
 				checker.LSPDataFlag | checker.LSPFlag,
-			),
-		)
+			)
+		}
+		typechecker := checker.NewWithFlags(flags)
 		typechecker.ASTCache = astCache
 		typechecker.Ctx = checkContext
 
