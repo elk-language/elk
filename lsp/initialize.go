@@ -310,10 +310,7 @@ func (l *lsp) initFileGroup(kind fileGroupKind, rootGlob string) {
 	fg.astCache = astCache
 	fg.checker = typechecker
 
-	l.lock()
-	l.fileGroups = append(l.fileGroups, fg)
-	l.unlock()
-
+	l.fileGroups.Set(fg.root, fg)
 	typechecker.CheckFile(fsPath)
 }
 
@@ -333,12 +330,10 @@ func (l *lsp) initSingletonFileGroups(kind fileGroupKind, rootGlob string) {
 
 	fsPaths := make([]string, 0, len(filePaths))
 
-	l.lock()
-
 filePathsLoop:
 	for _, filename := range filePaths {
 		filename := filepath.Join(baseDir, filename)
-		for _, fileGroup := range l.fileGroups {
+		for fileGroup := range l.fileGroups.Values() {
 			if fileGroup.files.Contains(filename) {
 				// skip files that have already been registered in a file group
 				continue filePathsLoop
@@ -358,8 +353,6 @@ filePathsLoop:
 		fsPaths = append(fsPaths, filename)
 	}
 
-	l.unlock()
-
 	var wg sync.WaitGroup
 	for _, fsPath := range fsPaths {
 		fg := newFileGroup(fsPath, kind)
@@ -374,9 +367,7 @@ filePathsLoop:
 		fg.astCache = astCache
 		fg.checker = typechecker
 
-		l.lock()
-		l.fileGroups = append(l.fileGroups, fg)
-		l.unlock()
+		l.fileGroups.Set(fg.root, fg)
 
 		wg.Go(func() {
 			typechecker.CheckFile(fsPath)
@@ -386,14 +377,14 @@ filePathsLoop:
 	wg.Wait()
 }
 
-func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) {
+func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) bool {
 	l.lock()
 	defer l.unlock()
 
 	file.Lock()
 
 	if file.Version != version {
-		return
+		return true
 	}
 
 	if file.TypecheckCancel != nil {
@@ -407,7 +398,7 @@ func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) {
 	file.Unlock()
 
 	var wg sync.WaitGroup
-	for _, fileGroup := range l.fileGroups {
+	for fileGroup := range l.fileGroups.Values() {
 		fileGroup.lock()
 		if !fileGroup.files.Contains(file.Name) {
 			fileGroup.unlock()
@@ -416,7 +407,7 @@ func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) {
 
 		select {
 		case <-checkContext.Done():
-			return
+			return true
 		default:
 		}
 
@@ -444,9 +435,10 @@ func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) {
 
 	select {
 	case <-checkContext.Done():
-		return
+		return true
 	default:
 	}
 
 	l.publishDiagnostics()
+	return false
 }

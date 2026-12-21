@@ -8,6 +8,7 @@ import (
 	"os"
 	"sync"
 
+	"github.com/elk-language/elk/concurrent"
 	"github.com/elk-language/elk/lsp/schema"
 )
 
@@ -27,7 +28,7 @@ type lsp struct {
 	mu     sync.Mutex
 
 	fileCache                                     *FileCache
-	fileGroups                                    []*fileGroup
+	fileGroups                                    *concurrent.Map[string, *fileGroup]
 	logger                                        *slog.Logger
 	tasksChan                                     chan task
 	checkTasksChan                                chan checkTask
@@ -74,6 +75,7 @@ func newLSP(logger *slog.Logger, ctx context.Context, cancel context.CancelFunc)
 		tasksChan:                         make(chan task, 50),
 		checkTasksChan:                    make(chan checkTask, 50),
 		fileCache:                         NewFileCache(),
+		fileGroups:                        concurrent.NewMap[string, *fileGroup](),
 		semanticTokensAugmentSyntaxTokens: true,
 	}
 }

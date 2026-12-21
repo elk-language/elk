@@ -73,22 +73,26 @@ type recheckFileGroupsOfFile struct {
 
 func (*recheckFileGroupsOfFile) checkTask() {}
 
-const checkTaskDebounce = 300 * time.Millisecond
+const checkTaskDebounce = 200 * time.Millisecond
 
 func (l *lsp) workCheckTasks() {
 	for {
-		time.Sleep(checkTaskDebounce)
-
 		select {
 		case <-l.ctx.Done():
 			return
 		case task := <-l.checkTasksChan:
 			switch t := task.(type) {
 			case *recheckFile:
-				l.recheckFile(t.file, t.version)
+				if l.recheckFile(t.file, t.version) {
+					continue
+				}
 			case *recheckFileGroupsOfFile:
-				l.recheckAllFileGroupsOfFile(t.file, t.version)
+				if l.recheckAllFileGroupsOfFile(t.file, t.version) {
+					continue
+				}
 			}
 		}
+
+		time.Sleep(checkTaskDebounce)
 	}
 }

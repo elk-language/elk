@@ -24,10 +24,8 @@ func (l *lsp) publishDiagnosticsForFile(file *File) {
 	file.Lock()
 	defer file.Unlock()
 
-	l.lock()
-
 	diagnosticSet := ds.NewOrderedHashSet[*diagnostic.Diagnostic](5)
-	for _, fileGroup := range l.fileGroups {
+	for fileGroup := range l.fileGroups.Values() {
 		fileGroup.lock()
 
 		node, ok := fileGroup.astCache.Map.Get(file.Name)
@@ -41,8 +39,6 @@ func (l *lsp) publishDiagnosticsForFile(file *File) {
 		}
 		fileGroup.unlock()
 	}
-
-	l.unlock()
 
 	if file.Version == -1 && diagnosticSet.Len() == 0 {
 		return
@@ -107,7 +103,23 @@ func (l *lsp) locationToLSP(loc *position.Location, file *File) *schema.Location
 func (l *lsp) spanToLSP(span *position.Span, file *File) *schema.Range {
 	return &schema.Range{
 		Start: l.positionToLSP(span.StartPos, file),
-		End:   l.positionToLSP(span.EndPos, file),
+		// Elk spans include the last character. LSP range ends are exclusive.
+		End: l.byteOffsetToLSPPosition(span.EndPos.ByteOffset+1, file),
+	}
+}
+
+func (l *lsp) byteOffsetToLSPPosition(byteOffset int, file *File) *schema.Position {
+	content := file.Content
+	if byteOffset < 0 {
+		byteOffset = 0
+	}
+	if byteOffset > len(content) {
+		byteOffset = len(content)
+	}
+
+	return &schema.Position{
+		Line:      schema.UInteger(bytes.Count(content[:byteOffset], []byte{'\n'})),
+		Character: l.byteOffsetToLSP(byteOffset, content),
 	}
 }
 

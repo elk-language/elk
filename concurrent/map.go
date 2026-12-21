@@ -1,6 +1,9 @@
 package concurrent
 
-import "sync"
+import (
+	"iter"
+	"sync"
+)
 
 type Map[K comparable, V any] struct {
 	Map map[K]V
@@ -77,4 +80,49 @@ func (m *Map[K, V]) Set(key K, value V) {
 
 func (m *Map[K, V]) SetUnsafe(key K, value V) {
 	m.Map[key] = value
+}
+
+// All returns an iterator that iterates over all
+// key value pairs
+func (m *Map[K, V]) All() iter.Seq2[K, V] {
+	return func(yield func(K, V) bool) {
+		m.Lock()
+		defer m.Unlock()
+
+		for key, val := range m.Map {
+			if !yield(key, val) {
+				return
+			}
+		}
+	}
+}
+
+// All returns an iterator that iterates over all
+// keys
+func (m *Map[K, V]) Keys() iter.Seq[K] {
+	return func(yield func(K) bool) {
+		m.Lock()
+		defer m.Unlock()
+
+		for key := range m.Map {
+			if !yield(key) {
+				return
+			}
+		}
+	}
+}
+
+// All returns an iterator that iterates over all
+// values
+func (m *Map[K, V]) Values() iter.Seq[V] {
+	return func(yield func(V) bool) {
+		m.Lock()
+		defer m.Unlock()
+
+		for _, val := range m.Map {
+			if !yield(val) {
+				return
+			}
+		}
+	}
 }
