@@ -49,3 +49,61 @@ var WatchKindEnum = struct {
 	Change: 2,
 	Delete: 4,
 }
+
+/**
+ * The file event type.
+ */
+type FileChangeType int
+
+var FileChangeTypeEnum = struct {
+	/**
+	 * The file got created.
+	 */
+	Created FileChangeType
+
+	/**
+	 * The file got changed.
+	 */
+	Changed FileChangeType
+
+	/**
+	 * The file got deleted.
+	 */
+	Deleted FileChangeType
+}{
+	Created: 1,
+	Changed: 2,
+	Deleted: 3,
+}
+
+/**
+ * An event describing a file change.
+ */
+type FileEvent struct {
+	/**
+	 * The file's URI.
+	 */
+	URI DocumentUri `json:"uri"`
+
+	/**
+	 * The change type.
+	 */
+	Type FileChangeType `json:"type"`
+}
+
+// The watched files notification is sent from the client to the server
+// when the client detects changes to files and folders
+// watched by the language client
+// (note although the name suggest that only file events are sent,
+// it is about file system events which include folders as well).
+type DidChangeWatchedFilesNotification struct {
+	NotificationMessage
+	Params DidChangeWatchedFilesParams `json:"params"`
+}
+
+type DidChangeWatchedFilesParams struct {
+	/**
+	 * The actual file events.
+	 */
+	Changes []*FileEvent `json:"changes"`
+}

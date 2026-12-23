@@ -62,14 +62,19 @@ func (m *Map[K, V]) GetUnsafe(key K) (val V, ok bool) {
 	return val, ok
 }
 
-func (m *Map[K, V]) Delete(key K) {
-	m.mu.Lock()
-	delete(m.Map, key)
-	m.mu.Unlock()
+func (m *Map[K, V]) Delete(key K) bool {
+	m.Lock()
+	defer m.Unlock()
+	return m.DeleteUnsafe(key)
 }
 
-func (m *Map[K, V]) DeleteUnsafe(key K) {
-	delete(m.Map, key)
+func (m *Map[K, V]) DeleteUnsafe(key K) bool {
+	if m.ContainsUnsafe(key) {
+		delete(m.Map, key)
+		return true
+	}
+
+	return false
 }
 
 func (m *Map[K, V]) Set(key K, value V) {
@@ -80,6 +85,17 @@ func (m *Map[K, V]) Set(key K, value V) {
 
 func (m *Map[K, V]) SetUnsafe(key K, value V) {
 	m.Map[key] = value
+}
+
+func (m *Map[K, V]) Contains(key K) bool {
+	m.Lock()
+	defer m.Unlock()
+	return m.ContainsUnsafe(key)
+}
+
+func (m *Map[K, V]) ContainsUnsafe(key K) bool {
+	_, ok := m.GetUnsafe(key)
+	return ok
 }
 
 // All returns an iterator that iterates over all

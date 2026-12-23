@@ -17,6 +17,8 @@ func (l *lsp) handleNotification(msg *schema.ReceivedMessage) {
 		l.handleDocumentDidChangeNotification(msg)
 	case "textDocument/didClose":
 		l.handleDocumentDidCloseNotification(msg)
+	case "workspace/didChangeWatchedFiles":
+		l.handleWorkspaceDidChangeWatchedFiles(msg)
 	default:
 		l.logger.Warn("received unknown notification", "method", method)
 	}

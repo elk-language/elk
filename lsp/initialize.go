@@ -1,7 +1,6 @@
 package lsp
 
 import (
-	"context"
 	"encoding/json/v2"
 	"fmt"
 	"os"
@@ -381,79 +380,4 @@ filePathsLoop:
 	}
 
 	wg.Wait()
-}
-
-func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) bool {
-	l.lock()
-	defer l.unlock()
-
-	file.Lock()
-
-	if file.Version != version {
-		file.Unlock()
-		return true
-	}
-
-	if file.TypecheckCancel != nil {
-		file.TypecheckCancel()
-		file.TypecheckCancel = nil
-	}
-
-	checkContext, checkCancel := context.WithCancel(l.ctx)
-	file.TypecheckCancel = checkCancel
-
-	file.Unlock()
-
-	var wg sync.WaitGroup
-	for fileGroup := range l.fileGroups.Values() {
-		fileGroup.lock()
-		if !fileGroup.files.Contains(file.Name) {
-			fileGroup.unlock()
-			continue
-		}
-
-		select {
-		case <-checkContext.Done():
-			fileGroup.unlock()
-			return true
-		default:
-		}
-
-		astCache := NewASTCache(l.fileCache, fileGroup)
-		var flags bitfield.BitField32
-		switch fileGroup.kind {
-		case fileGroupKindSingletonTest, fileGroupKindTest:
-			flags = bitfield.BitField32FromBitFlag(
-				checker.LSPDataFlag | checker.LSPFlag | checker.TestSuiteFlag | checker.TestFileFlag,
-			)
-		default:
-			flags = bitfield.BitField32FromBitFlag(
-				checker.LSPDataFlag | checker.LSPFlag,
-			)
-		}
-		typechecker := checker.NewWithFlags(flags)
-		typechecker.ASTCache = astCache
-		typechecker.Ctx = checkContext
-
-		fileGroup.astCache = astCache
-		fileGroup.checker = typechecker
-		root := fileGroup.root
-		fileGroup.unlock()
-
-		wg.Go(func() {
-			typechecker.CheckFile(root)
-			typechecker.Ctx = l.ctx
-		})
-	}
-
-	wg.Wait()
-
-	select {
-	case <-checkContext.Done():
-		return true
-	default:
-	}
-
-	l.publishDiagnostics()
-	return false
 }
