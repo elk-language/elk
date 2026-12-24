@@ -15,7 +15,7 @@ import (
 )
 
 func (l *lsp) publishDiagnostics() {
-	for _, file := range l.fileCache.Map.All() {
+	for _, file := range l.snapshotFiles() {
 		l.publishDiagnosticsForFile(file)
 	}
 }
@@ -25,7 +25,7 @@ func (l *lsp) publishDiagnosticsForFile(file *File) {
 	defer file.Unlock()
 
 	diagnosticSet := ds.NewOrderedHashSet[*diagnostic.Diagnostic](5)
-	for fileGroup := range l.fileGroups.Values() {
+	for _, fileGroup := range l.snapshotFileGroups() {
 		fileGroup.lock()
 
 		node, ok := fileGroup.astCache.Map.Get(file.Name)

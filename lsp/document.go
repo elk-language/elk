@@ -109,9 +109,10 @@ func (l *lsp) handleDocumentDidChangeNotification(msg *schema.ReceivedMessage) {
 		}
 	}
 	file.Version = int(doc.Version)
+	version := file.Version
 	file.Unlock()
 
-	l.addCheckTask(&recheckFile{file: file, version: file.Version})
+	l.addCheckTask(&recheckFile{file: file, version: version})
 }
 
 func (l *lsp) handleDocumentDidCloseNotification(msg *schema.ReceivedMessage) {
@@ -126,13 +127,9 @@ func (l *lsp) handleDocumentDidCloseNotification(msg *schema.ReceivedMessage) {
 
 	doc := notification.Params.TextDocument
 	filename := l.lspURIToFilePath(doc.URI)
-	l.fileCache.Map.Lock()
-
-	var file *File
-	file, _ = l.fileCache.Map.GetUnsafe(filename)
+	file, _ := l.fileCache.Map.Get(filename)
 	if file == nil {
 		l.logger.Warn("received didClose for nonexistent document", "filename", filename, "uri", doc.URI)
-		l.fileCache.Map.Unlock()
 		return
 	}
 
@@ -140,22 +137,17 @@ func (l *lsp) handleDocumentDidCloseNotification(msg *schema.ReceivedMessage) {
 	if err == nil {
 		// path exists; continue
 	} else if errors.Is(err, os.ErrNotExist) {
-		l.fileCache.Map.Unlock()
-		// path does not exist
 		l.handleFileDeleted(filename)
 		return
 	} else {
-		// other failure, such as permission denied
 		l.logger.Warn("error when inspecting stat of closed file", "err", err)
-		l.fileCache.Map.Unlock()
 		return
 	}
 
 	content, err := os.ReadFile(filename)
 	if err != nil {
 		l.logger.Warn("error when reading closed file", "err", err)
-		l.fileCache.Map.DeleteUnsafe(filename)
-		l.fileCache.Map.Unlock()
+		l.fileCache.Map.Delete(filename)
 		l.addCheckTask(&recheckFileGroupsOfFile{file: file, version: -1})
 		return
 	}
@@ -165,8 +157,7 @@ func (l *lsp) handleDocumentDidCloseNotification(msg *schema.ReceivedMessage) {
 	file.Version = -1
 	file.Unlock()
 
-	l.fileCache.Map.Unlock()
-	l.addCheckTask(&recheckFile{file: file, version: file.Version})
+	l.addCheckTask(&recheckFile{file: file, version: -1})
 }
 
 func (l *lsp) recheckFile(file *File, version int) bool {
@@ -190,8 +181,9 @@ func (l *lsp) recheckFile(file *File, version int) bool {
 
 	typecheckCancelCtx, typecheckCancel := context.WithCancel(l.ctx)
 	file.TypecheckCancel = typecheckCancel
+	file.Unlock()
 
-	for fileGroup := range l.fileGroups.Values() {
+	for _, fileGroup := range l.snapshotFileGroups() {
 		fileGroup.lock()
 		if !fileGroup.files.Contains(file.Name) {
 			fileGroup.unlock()
@@ -202,7 +194,6 @@ func (l *lsp) recheckFile(file *File, version int) bool {
 		case <-typecheckCancelCtx.Done():
 			l.logger.Info("terminating cancelled file recheck", "path", file.Name, "version", version)
 			fileGroup.unlock()
-			file.Unlock()
 			return true
 		default:
 		}
@@ -222,7 +213,6 @@ func (l *lsp) recheckFile(file *File, version int) bool {
 		select {
 		case <-typecheckCancelCtx.Done():
 			l.logger.Info("terminating cancelled file recheck", "path", file.Name, "version", version)
-			file.Unlock()
 			return true
 		default:
 		}
@@ -238,21 +228,22 @@ func (l *lsp) recheckFile(file *File, version int) bool {
 	select {
 	case <-typecheckCancelCtx.Done():
 		l.logger.Info("terminating cancelled file recheck", "path", file.Name, "version", version)
-		file.Unlock()
 		return true
 	default:
 	}
 
+	file.Lock()
+	currentVersion := file.Version
 	file.Unlock()
+	if currentVersion != version {
+		return true
+	}
 
 	l.publishDiagnosticsForFile(file)
 	return false
 }
 
 func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) bool {
-	l.lock()
-	defer l.unlock()
-
 	file.Lock()
 
 	if file.Version != version {
@@ -271,7 +262,7 @@ func (l *lsp) recheckAllFileGroupsOfFile(file *File, version int) bool {
 	file.Unlock()
 
 	var wg sync.WaitGroup
-	for fileGroup := range l.fileGroups.Values() {
+	for _, fileGroup := range l.snapshotFileGroups() {
 		fileGroup.lock()
 		if !fileGroup.files.Contains(file.Name) {
 			fileGroup.unlock()
@@ -360,19 +351,32 @@ func (l *lsp) recheckFileGroup(fileGroup *fileGroup, checkContext context.Contex
 	return false
 }
 
+func (l *lsp) addFileToMatchingGroups(filename string) {
+	for _, fileGroup := range l.snapshotFileGroups() {
+		fileGroup.lock()
+		for glob := range fileGroup.importGlobs {
+			ok, err := doublestar.Match(glob, filename)
+			if err != nil {
+				l.logger.Info("invalid import glob", "glob", glob)
+			}
+			if ok {
+				fileGroup.files.Add(filename)
+			}
+		}
+		fileGroup.unlock()
+	}
+}
+
 func (l *lsp) handleFileDeleted(filePath string) {
 	l.fileCache.Map.Delete(filePath)
 
+	l.fileGroups.Delete(filePath)
 	var fileGroupsToRecheck []*fileGroup
-	for fileGroup := range l.fileGroups.Values() {
+	for _, fileGroup := range l.snapshotFileGroups() {
 		fileGroup.lock()
-
 		fileGroup.files.Remove(filePath)
-		if !l.fileGroups.DeleteUnsafe(filePath) {
-			fileGroupsToRecheck = append(fileGroupsToRecheck, fileGroup)
-		}
-
 		fileGroup.unlock()
+		fileGroupsToRecheck = append(fileGroupsToRecheck, fileGroup)
 	}
 
 	var wg sync.WaitGroup
@@ -390,74 +394,55 @@ func (l *lsp) handleFileChanged(filePath string) {
 	}
 
 	file.Lock()
-	defer file.Unlock()
-
-	if file.Version == -1 {
-		newContent, err := os.ReadFile(filePath)
-		if err != nil {
-			l.logger.Warn("cannot read changed file", "err", err)
-			return
-		}
-
-		file.Content = newContent
-		l.addCheckTask(&recheckFile{file: file, version: file.Version})
-	}
-}
-
-func (l *lsp) handleFileCreated(filename string) {
-	l.fileCache.Map.Lock()
-	defer l.fileCache.Map.Unlock()
-
-	file, _ := l.fileCache.Map.GetUnsafe(filename)
-	if file == nil {
-		newContent, err := os.ReadFile(filename)
-		if err != nil {
-			l.logger.Warn("cannot read file after created notification", "err", err)
-			return
-		}
-
-		file = NewFileWithVersion(
-			filename,
-			newContent,
-			nil,
-			-1,
-		)
-
-		for fileGroup := range l.fileGroups.Values() {
-			fileGroup.lock()
-			for glob := range fileGroup.importGlobs {
-				ok, err := doublestar.Match(glob, filename)
-				if err != nil {
-					l.logger.Info("invalid import glob", "glob", glob)
-				}
-				if ok {
-					fileGroup.files.Add(filename)
-				}
-			}
-			fileGroup.unlock()
-		}
-
-		l.fileCache.Map.SetUnsafe(
-			filename,
-			file,
-		)
-		l.addCheckTask(&recheckFile{file: file, version: file.Version})
-		return
-	}
-
-	file.Lock()
-	defer file.Unlock()
-
 	if file.Version != -1 {
+		file.Unlock()
 		return
 	}
 
-	newContent, err := os.ReadFile(filename)
+	newContent, err := os.ReadFile(filePath)
 	if err != nil {
+		file.Unlock()
 		l.logger.Warn("cannot read changed file", "err", err)
 		return
 	}
 
 	file.Content = newContent
+	version := file.Version
+	file.Unlock()
+
+	l.addCheckTask(&recheckFile{file: file, version: version})
+}
+
+func (l *lsp) handleFileCreated(filename string) {
+	file, _ := l.fileCache.Map.Get(filename)
+	if file != nil {
+		l.handleFileChanged(filename)
+		return
+	}
+
+	newContent, err := os.ReadFile(filename)
+	if err != nil {
+		l.logger.Warn("cannot read file after created notification", "err", err)
+		return
+	}
+
+	l.fileCache.Map.Lock()
+	file, _ = l.fileCache.Map.GetUnsafe(filename)
+	if file != nil {
+		l.fileCache.Map.Unlock()
+		l.handleFileChanged(filename)
+		return
+	}
+
+	file = NewFileWithVersion(
+		filename,
+		newContent,
+		nil,
+		-1,
+	)
+	l.fileCache.Map.SetUnsafe(filename, file)
+	l.fileCache.Map.Unlock()
+
+	l.addFileToMatchingGroups(filename)
 	l.addCheckTask(&recheckFile{file: file, version: file.Version})
 }

@@ -26,7 +26,7 @@ func (l *lsp) handleWorkspaceDidChangeWatchedFiles(msg *schema.ReceivedMessage) 
 		case schema.FileChangeTypeEnum.Deleted:
 			l.handleFileDeleted(filePath)
 		default:
-			l.logger.Warn("unknown file change type: %d", fileChange.Type)
+			l.logger.Warn("unknown file change type", "type", fileChange.Type)
 		}
 	}
 }

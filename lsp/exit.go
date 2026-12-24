@@ -47,9 +47,9 @@ func (l *lsp) handleShutdownRequest(msg *schema.ReceivedMessage) {
 
 	l.cancel()
 	os.Stdin.Close()
+	l.unlock()
 
 	l.wg.Wait()
-	l.unlock()
 
 	l.addWriteMessageTask(
 		buildShutdownResponse(id),

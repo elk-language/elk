@@ -80,6 +80,22 @@ func newLSP(logger *slog.Logger, ctx context.Context, cancel context.CancelFunc)
 	}
 }
 
+func (l *lsp) snapshotFileGroups() []*fileGroup {
+	groups := make([]*fileGroup, 0)
+	for fileGroup := range l.fileGroups.Values() {
+		groups = append(groups, fileGroup)
+	}
+	return groups
+}
+
+func (l *lsp) snapshotFiles() []*File {
+	files := make([]*File, 0)
+	for _, file := range l.fileCache.Map.All() {
+		files = append(files, file)
+	}
+	return files
+}
+
 func (l *lsp) lock() {
 	l.mu.Lock()
 }
