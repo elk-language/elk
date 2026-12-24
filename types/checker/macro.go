@@ -486,7 +486,7 @@ func (c *Checker) expandMacro(macro *types.Method, kind ast.MacroKind, posArgs [
 		if c.HasLSPData() {
 			return nil
 		}
-		panic(fmt.Sprintf("invalid compiled macro body %T for: %s", body, macro.InspectSignature(false)))
+		panic(fmt.Sprintf("invalid compiled macro body %T for: %s", body, macro.InspectSignatureWithModifiers(false)))
 	}
 
 	result, stackTrace, err := promise.AwaitSync()
@@ -960,7 +960,7 @@ func (c *Checker) newMacroChecker(
 func (c *Checker) checkMacroDefinition(node *ast.MacroDefinitionNode, macro *types.Method) {
 	c.method = macro
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput("%s then %s", macro.InspectSignature(true), node.BodyString())
+		c.LSPData.AddHashInput("%s then %s", macro.InspectSignatureWithModifiers(true), node.BodyString())
 	}
 
 	c.checkMethod(

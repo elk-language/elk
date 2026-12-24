@@ -321,6 +321,10 @@ func (c *Callable) inspect() string {
 	return buffer.String()
 }
 
+func (c *Callable) InspectSignature() string {
+	return c.inspect()
+}
+
 func (c *Callable) ToNonLiteral(env *GlobalEnvironment) Type {
 	return c
 }

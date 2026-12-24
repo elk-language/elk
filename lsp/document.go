@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"os"
 	"sync"
 
@@ -15,6 +16,65 @@ import (
 	"github.com/elk-language/elk/parser/ast"
 	"github.com/elk-language/elk/types/checker"
 )
+
+func (l *lsp) handleTextDocumentHoverRequest(msg *schema.ReceivedMessage) {
+	l.logger.Info("handling textDocument/hover request")
+
+	var request schema.TextDocumentHoverRequest
+	err := json.Unmarshal(msg.Content, &request)
+	if err != nil {
+		l.logger.Warn("could not decode textDocument/hover request", "err", err)
+		return
+	}
+
+	position := request.Params.Position
+	filename := l.lspURIToFilePath(request.Params.TextDocument.URI)
+	file, _ := l.fileCache.Map.Get(filename)
+	file.Lock()
+
+	var hover *schema.Hover
+	offset := l.lspPositionToByteOffset(position, file.Content)
+	for _, fileGroup := range l.snapshotFileGroups() {
+		fileGroup.lock()
+
+		node, _ := fileGroup.astCache.Map.Get(filename)
+		if node == nil {
+			fileGroup.unlock()
+			continue
+		}
+		lspData := node.LSPData.(*checker.LSPData)
+
+		for _, idInstance := range lspData.IdentifierIndex.All() {
+			if idInstance.Span.StartPos.ByteOffset < offset {
+				continue
+			}
+			if idInstance.Span.EndPos.ByteOffset > offset {
+				break
+			}
+
+			hover = &schema.Hover{
+				Range: l.spanToLSP(idInstance.Span, file),
+				Contents: schema.MarkupContent{
+					Kind:  schema.MarkupKindEnum.Markdown,
+					Value: idInstance.InspectMarkdown(),
+				},
+			}
+			break
+		}
+
+		fileGroup.unlock()
+	}
+
+	file.Unlock()
+
+	l.logger.Info("hover response", "hover", fmt.Sprint(hover))
+	response := &schema.TextDocumentHoverResponse{
+		JSONRPC: "2.0",
+		ID:      msg.Base.ID,
+		Result:  hover,
+	}
+	l.addWriteMessageTask(response)
+}
 
 func (l *lsp) handleDocumentDidOpenNotification(msg *schema.ReceivedMessage) {
 	l.logger.Info("handling textDocument/didOpen notification")

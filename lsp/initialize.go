@@ -209,6 +209,7 @@ func (l *lsp) buildInitializeResponse(reqId schema.ID) *schema.InitializeRespons
 			Capabilities: schema.ServerCapabilities{
 				PositionEncoding: &l.positionEncoding,
 				TextDocumentSync: &schema.TextDocumentSyncKindEnum.Incremental,
+				HoverProvider:    new(true),
 			},
 		},
 	}

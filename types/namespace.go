@@ -962,6 +962,23 @@ func (i *InstanceVariable) DeclarationFile() string {
 	return i.declarationFile
 }
 
+func (i *InstanceVariable) InspectSignature() string {
+	var buf strings.Builder
+
+	if i.SingleAssignment {
+		buf.WriteString("val ")
+	} else {
+		buf.WriteString("var ")
+	}
+
+	buf.WriteString("@")
+	buf.WriteString(i.name.String())
+	buf.WriteString(": ")
+	buf.WriteString(Inspect(i.Type))
+
+	return buf.String()
+}
+
 func (i *InstanceVariable) AllDeclarationFiles() iter.Seq[string] {
 	return func(yield func(string) bool) {
 		yield(i.declarationFile)

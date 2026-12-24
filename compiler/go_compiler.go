@@ -2155,7 +2155,7 @@ func (c *GoCompiler) compileMethodDefinition(name value.Symbol, method *types.Me
 					fmt.Sprintf(
 						"invalid runtime namespace: %T, for method: %s, under namespace: %s",
 						namespace,
-						method.InspectSignature(false),
+						method.InspectSignatureWithModifiers(false),
 						types.Inspect(method.DefinedUnder),
 					),
 				)

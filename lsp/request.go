@@ -12,6 +12,8 @@ func (l *lsp) handleRequest(msg *schema.ReceivedMessage) {
 		l.handleInitializeRequest(msg)
 	case "shutdown":
 		l.handleShutdownRequest(msg)
+	case "textDocument/hover":
+		l.handleTextDocumentHoverRequest(msg)
 	default:
 		l.handleUnknownRequest(msg)
 	}

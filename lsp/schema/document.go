@@ -21,6 +21,17 @@ type DidCloseTextDocumentNotification struct {
 	Params DidCloseTextDocumentParams `json:"params"`
 }
 
+// The hover request is sent from the client to the server to request hover information at a given text document position.
+type TextDocumentHoverRequest struct {
+	RequestMessage
+	Params HoverParams `json:"params"`
+}
+
+type TextDocumentHoverResponse struct {
+	ResponseMessage
+	Result *Hover `json:"result"`
+}
+
 type DidOpenTextDocumentParams struct {
 	/**
 	 * The document that was opened.
@@ -126,4 +137,37 @@ type DidCloseTextDocumentParams struct {
 	 * The document that was closed.
 	 */
 	TextDocument TextDocumentIdentifier `json:"textDocument"`
+}
+
+type HoverParams struct {
+	TextDocumentPositionParams
+	WorkDoneProgressParams
+}
+
+type TextDocumentPositionParams struct {
+	/**
+	 * The text document.
+	 */
+	TextDocument TextDocumentIdentifier `json:"textDocument"`
+
+	/**
+	 * The position inside the text document.
+	 */
+	Position *Position `json:"position"`
+}
+
+/**
+ * The result of a hover request.
+ */
+type Hover struct {
+	/**
+	 * The hover's content.
+	 */
+	Contents MarkupContent `json:"contents"`
+
+	/**
+	 * An optional range is a range inside a text document
+	 * that is used to visualize a hover, e.g. by changing the background color.
+	 */
+	Range *Range `json:"range,omitempty"`
 }

@@ -625,6 +625,21 @@ type IdentifierInstance struct {
 	Span       *position.Span
 }
 
+func (id *IdentifierInstance) InspectMarkdown() string {
+	var buf strings.Builder
+
+	docComment := id.Identifier.DocComment()
+	if docComment != "" {
+		buf.WriteString(docComment)
+		buf.WriteString("\n\n")
+	}
+	buf.WriteString("```\n")
+	buf.WriteString(id.Identifier.InspectSignature())
+	buf.WriteString("\n```")
+
+	return buf.String()
+}
+
 func NewIdentifierInstance(ident types.Identifier, span *position.Span) *IdentifierInstance {
 	return &IdentifierInstance{
 		Identifier: ident,

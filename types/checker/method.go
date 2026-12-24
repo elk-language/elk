@@ -567,7 +567,7 @@ func (c *Checker) checkSignatureOfMethodDefinition(node *ast.MethodDefinitionNod
 	method.Node = node
 	node.SetType(method)
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignature(true))
+		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignatureWithModifiers(true))
 	}
 	c.registerMethodBodyCheck(method, node)
 	if mod != nil {
@@ -598,7 +598,7 @@ func (c *Checker) checkSignatureOfMethodSignatureDefinition(node *ast.MethodSign
 		node.Location(),
 	)
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignature(true))
+		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignatureWithModifiers(true))
 	}
 	if mod != nil {
 		c.popConstScope(node.Span().EndPos)
@@ -794,7 +794,7 @@ func (c *Checker) declareMethodForGetter(node *ast.AttributeParameterNode, docCo
 	method.SetAttribute(true)
 
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignature(true))
+		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignatureWithModifiers(true))
 	}
 
 	init := node.Initialiser
@@ -917,7 +917,7 @@ func (c *Checker) declareMethodForSetter(node *ast.AttributeParameterNode, docCo
 	method.SetAttribute(true)
 
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignature(true))
+		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignatureWithModifiers(true))
 	}
 
 	methodNode := ast.NewMethodDefinitionNode(

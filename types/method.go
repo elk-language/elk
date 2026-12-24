@@ -730,7 +730,7 @@ func inspectMethod(namespace Namespace, methodName symbol.Symbol) string {
 	}
 }
 
-func (m *Method) InspectSignature(showModifiers bool) string {
+func (m *Method) InspectSignatureWithModifiers(showModifiers bool) string {
 	buffer := new(strings.Builder)
 	if showModifiers {
 		if m.IsPure() {
@@ -816,8 +816,12 @@ func (m *Method) InspectSignature(showModifiers bool) string {
 	return buffer.String()
 }
 
+func (m *Method) InspectSignature() string {
+	return m.InspectSignatureWithModifiers(true)
+}
+
 func (m *Method) InspectSignatureWithColor(showModifiers bool) string {
-	return lexer.Colorize(m.InspectSignature(showModifiers))
+	return lexer.Colorize(m.InspectSignatureWithModifiers(showModifiers))
 }
 
 func (m *Method) ToNonLiteral(env *GlobalEnvironment) Type {
