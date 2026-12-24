@@ -6756,6 +6756,9 @@ func (c *Checker) checkClosureLiteralNodeInVariableDeclaration(docComment string
 	nameSym := symbol.ToSymbol(name)
 	local := newLocal(docComment, nameSym, closure, true, false, identLocation)
 	c.addLocal(nameSym, local)
+	if c.LSPData != nil {
+		c.LSPData.AddIdentifierInstance(local, identLocation)
+	}
 
 	returnTypeNode, throwTypeNode := c.checkMethod(
 		closure,
@@ -9043,6 +9046,10 @@ func (c *Checker) checkLocalDeclaration(
 ) {
 	nameSym := symbol.ToSymbol(name)
 	if variable := c.getLocal(name); variable != nil {
+		variable.AppendUse(identLocation)
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(variable, identLocation)
+		}
 		c.addFailure(
 			fmt.Sprintf("cannot redeclare local `%s`", name),
 			location,
@@ -9060,34 +9067,42 @@ func (c *Checker) checkLocalDeclaration(
 				fmt.Sprintf("cannot declare a local without a type `%s`", name),
 				location,
 			)
+			local := newLocal(
+				docComment,
+				nameSym,
+				types.Untyped{},
+				false,
+				singleAssignment,
+				identLocation,
+			)
 			c.addLocal(
 				nameSym,
-				newLocal(
-					docComment,
-					nameSym,
-					types.Untyped{},
-					false,
-					singleAssignment,
-					identLocation,
-				),
+				local,
 			)
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(local, identLocation)
+			}
 			return initialiser, typeNode, types.Untyped{}
 		}
 
 		// without an initialiser but with a type
 		declaredTypeNode := c.checkTypeNode(typeNode)
 		declaredType := c.TypeOf(declaredTypeNode)
+		local := newLocal(
+			docComment,
+			nameSym,
+			declaredType,
+			false,
+			singleAssignment,
+			identLocation,
+		)
 		c.addLocal(
 			nameSym,
-			newLocal(
-				docComment,
-				nameSym,
-				declaredType,
-				false,
-				singleAssignment,
-				identLocation,
-			),
+			local,
 		)
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(local, identLocation)
+		}
 		return initialiser, declaredTypeNode, types.Void{}
 	}
 
@@ -9124,6 +9139,9 @@ func (c *Checker) checkLocalDeclaration(
 			identLocation,
 		)
 		c.addLocal(nameSym, local)
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(local, identLocation)
+		}
 		return init, nil, actualType
 	}
 
@@ -9140,6 +9158,9 @@ func (c *Checker) checkLocalDeclaration(
 		singleAssignment,
 		identLocation,
 	)
+	if c.LSPData != nil {
+		c.LSPData.AddIdentifierInstance(local, identLocation)
+	}
 
 	var earlierInitialisation bool
 	// if the value assigned is a closure literal
