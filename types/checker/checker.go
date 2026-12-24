@@ -834,6 +834,7 @@ func (c *Checker) RecheckFileForLSP(node *ast.ProgramNode) {
 	c.LSPData = NewLSPData()
 	c.methodBodyChecks = nil
 	c.macroChecks = nil
+	c.resetLocalEnvs()
 	c.signatureChecks = ds.NewOrderedMap[string, *[]signatureCheckEntry]()
 
 	c.phase = initPhase
