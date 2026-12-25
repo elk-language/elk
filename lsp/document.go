@@ -45,11 +45,11 @@ func (l *lsp) handleTextDocumentHoverRequest(msg *schema.ReceivedMessage) {
 		lspData := node.LSPData.(*checker.LSPData)
 
 		for _, idInstance := range lspData.IdentifierIndex.All() {
-			if idInstance.Span.StartPos.ByteOffset < offset {
-				continue
-			}
-			if idInstance.Span.EndPos.ByteOffset > offset {
+			if offset < idInstance.Span.StartPos.ByteOffset {
 				break
+			}
+			if offset > idInstance.Span.EndPos.ByteOffset {
+				continue
 			}
 
 			hover = &schema.Hover{

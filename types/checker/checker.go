@@ -7254,9 +7254,9 @@ func (c *Checker) addUnreachableCodeError(location *position.Location) {
 func (c *Checker) resolveConstantInRoot(constantExpression ast.ExpressionNode) (_parentNamespace types.Namespace, _typ types.Type, _fullName, _constName string) {
 	switch constant := constantExpression.(type) {
 	case *ast.PublicConstantNode:
-		return c.runtimeEnv.Root, c.resolveSimpleConstantInRoot(constant.Value), constant.Value, constant.Value
+		return c.runtimeEnv.Root, c.resolveSimpleConstantInRoot(constant.Value, constant.Location()), constant.Value, constant.Value
 	case *ast.PrivateConstantNode:
-		return c.runtimeEnv.Root, c.resolveSimpleConstantInRoot(constant.Value), constant.Value, constant.Value
+		return c.runtimeEnv.Root, c.resolveSimpleConstantInRoot(constant.Value, constant.Location()), constant.Value, constant.Value
 	case *ast.ConstantLookupNode:
 		return c.resolveTypeLookupInRoot(constant)
 	default:
@@ -7278,10 +7278,13 @@ func (c *Checker) resolveSimpleTypeInRoot(name string) types.Type {
 }
 
 // Get the type of the constant with the given name
-func (c *Checker) resolveSimpleConstantInRoot(name string) types.Type {
+func (c *Checker) resolveSimpleConstantInRoot(name string, loc *position.Location) types.Type {
 	root := c.runtimeEnv.Root
 	constant, ok := root.ConstantString(name)
 	if ok {
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(constant, loc)
+		}
 		return constant.Type
 	}
 	return nil
@@ -7301,6 +7304,9 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 		leftConstant, ok := namespace.ConstantString(l.Value)
 		if leftConstant != nil {
 			leftContainerType = leftConstant.Type
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(leftConstant, l.Location())
+			}
 		}
 		leftContainerName = types.MakeFullConstantName(namespace.Name(), l.Value)
 		if !ok {
@@ -7317,6 +7323,9 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 		leftConstant, ok := namespace.ConstantString(l.Value)
 		if leftConstant != nil {
 			leftContainerType = leftConstant.Type
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(leftConstant, l.Location())
+			}
 		}
 		leftContainerName = types.MakeFullConstantName(namespace.Name(), l.Value)
 		if !ok {
@@ -7392,6 +7401,9 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 			fullName = constant.FullName()
 		}
 		constantType = constant.Type
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(constant, node.Right.Location())
+		}
 	}
 	if !ok && !firstCall {
 		placeholder := types.NewNamespacePlaceholder(fullName)
@@ -7410,9 +7422,9 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 func (c *Checker) resolveConstantForNamespaceDeclaration(constantExpression ast.ExpressionNode) (types.Namespace, types.Type, string) {
 	switch constant := constantExpression.(type) {
 	case *ast.PublicConstantNode:
-		return c.resolveSimpleConstantForSetter(constant.Value)
+		return c.resolveSimpleConstantForSetter(constant.Value, constant.Location())
 	case *ast.PrivateConstantNode:
-		return c.resolveSimpleConstantForSetter(constant.Value)
+		return c.resolveSimpleConstantForSetter(constant.Value, constant.Location())
 	case *ast.ConstantLookupNode:
 		return c.resolveConstantLookupForNamespaceDeclaration(constant)
 	case *ast.InvalidNode:
@@ -7429,9 +7441,9 @@ func (c *Checker) resolveConstantForNamespaceDeclaration(constantExpression ast.
 func (c *Checker) resolveConstantForConstantDeclaration(constantExpression ast.ExpressionNode) (types.Namespace, types.Type, string) {
 	switch constant := constantExpression.(type) {
 	case *ast.PublicConstantNode:
-		return c.resolveSimpleConstantForSetter(constant.Value)
+		return c.resolveSimpleConstantForSetter(constant.Value, constant.Location())
 	case *ast.PrivateConstantNode:
-		return c.resolveSimpleConstantForSetter(constant.Value)
+		return c.resolveSimpleConstantForSetter(constant.Value, constant.Location())
 	case *ast.ConstantLookupNode:
 		return c.resolveConstantLookupForConstantDeclaration(constant)
 	default:
@@ -7481,6 +7493,9 @@ func (c *Checker) _resolveConstantLookupForNamespaceDeclaration(node *ast.Consta
 		namespace := c.currentConstScope().container
 		leftConstant, ok := namespace.ConstantString(l.Value)
 		if leftConstant != nil {
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(leftConstant, l.Location())
+			}
 			leftContainerType = leftConstant.Type
 		}
 		leftContainerName = types.MakeFullConstantName(namespace.Name(), l.Value)
@@ -7497,6 +7512,9 @@ func (c *Checker) _resolveConstantLookupForNamespaceDeclaration(node *ast.Consta
 		namespace := c.currentConstScope().container
 		leftConstant, ok := namespace.ConstantString(l.Value)
 		if leftConstant != nil {
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(leftConstant, l.Location())
+			}
 			leftContainerType = leftConstant.Type
 		}
 		leftContainerName = types.MakeFullConstantName(namespace.Name(), l.Value)
@@ -7571,6 +7589,9 @@ func (c *Checker) _resolveConstantLookupForNamespaceDeclaration(node *ast.Consta
 	var constantType types.Type
 	if ok {
 		constantType = constant.Type
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(constant, node.Right.Location())
+		}
 	}
 	if !ok && !firstCall {
 		placeholder := types.NewNamespacePlaceholder(constantName)
@@ -7600,6 +7621,9 @@ func (c *Checker) _resolveConstantLookupForConstantDeclaration(node *ast.Constan
 			node.SetType(types.Untyped{})
 			return nil, nil, ""
 		}
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(leftConstant, l.Location())
+		}
 		leftContainerType = leftConstant.Type
 	case *ast.PrivateConstantNode:
 		namespace := c.currentConstScope().container
@@ -7609,6 +7633,9 @@ func (c *Checker) _resolveConstantLookupForConstantDeclaration(node *ast.Constan
 			c.addUndefinedNamespaceError(leftContainerName, l.Location())
 			node.SetType(types.Untyped{})
 			return nil, nil, ""
+		}
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(leftConstant, l.Location())
 		}
 		leftContainerType = leftConstant.Type
 	case nil:
@@ -7677,6 +7704,9 @@ func (c *Checker) _resolveConstantLookupForConstantDeclaration(node *ast.Constan
 	var constantType types.Type
 	if ok {
 		constantType = constant.Type
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(constant, node.Right.Location())
+		}
 	}
 	if !ok && !firstCall {
 		c.addUndefinedNamespaceError(rightName, node.Right.Location())
@@ -7688,7 +7718,7 @@ func (c *Checker) _resolveConstantLookupForConstantDeclaration(node *ast.Constan
 }
 
 // Get the type of the constant with the given name
-func (c *Checker) resolveSimpleConstantForSetter(name string) (types.Namespace, types.Type, string) {
+func (c *Checker) resolveSimpleConstantForSetter(name string, loc *position.Location) (types.Namespace, types.Type, string) {
 	namespace := c.currentConstScope().container
 	constant, ok := namespace.ConstantString(name)
 	var fullName string
@@ -7699,6 +7729,9 @@ func (c *Checker) resolveSimpleConstantForSetter(name string) (types.Namespace, 
 	}
 
 	if ok {
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(constant, loc)
+		}
 		return namespace, constant.Type, constant.FullName()
 	}
 	return namespace, nil, fullName
@@ -7821,6 +7854,9 @@ func (c *Checker) resolveType(name string, location *position.Location) (*types.
 		}
 
 		if c.checkIfTypeParameterIsAllowed(constant.Type, location) {
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(constant, location)
+			}
 			return constant, fullName
 		}
 		return nil, fullName
@@ -8010,6 +8046,9 @@ func (c *Checker) resolveConstantLookupType(node *ast.ConstantLookupNode) (*type
 
 	if !c.checkTypeIfNecessary(typeName, node.Right.Location()) {
 		return nil, typeName
+	}
+	if c.LSPData != nil {
+		c.LSPData.AddIdentifierInstance(subtype, node.Right.Location())
 	}
 	return subtype, typeName
 }
@@ -10050,6 +10089,7 @@ func (c *Checker) hoistStructDeclaration(structNode *ast.StructDeclarationNode) 
 	)
 	if c.LSPData != nil {
 		c.LSPData.AddHashInput("class %s", class.Name())
+		c.LSPData.AddIdentifierInstance(class, c.constantLocation(structNode.Constant))
 	}
 
 	if c.IsHeader() {
@@ -10177,7 +10217,8 @@ func (c *Checker) hoistModuleDeclarationWithFunc(node *ast.ModuleDeclarationNode
 			module.SetNative(true)
 		}
 		if c.LSPData != nil {
-			c.LSPData.AddHashInput(module.InspectSignature())
+			c.LSPData.HashInput.Add(module.InspectSignature())
+			c.LSPData.AddIdentifierInstance(module, c.constantLocation(node.Constant))
 		}
 		node.SetType(module)
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
@@ -10230,6 +10271,9 @@ func (c *Checker) hoistClassDeclarationWithFunc(node *ast.ClassDeclarationNode, 
 		if c.IsHeader() {
 			class.SetNative(true)
 		}
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(class, c.constantLocation(node.Constant))
+		}
 		node.SetType(class)
 		c.registerNamespaceDeclarationCheck(fullConstantName, node, class, c.IsHeader())
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
@@ -10279,6 +10323,9 @@ func (c *Checker) hoistMixinDeclarationWithFunc(node *ast.MixinDeclarationNode, 
 		if c.IsHeader() {
 			mixin.SetNative(true)
 		}
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(mixin, c.constantLocation(node.Constant))
+		}
 		c.registerNamespaceDeclarationCheck(fullConstantName, node, mixin, c.IsHeader())
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
 	}
@@ -10323,6 +10370,9 @@ func (c *Checker) hoistInterfaceDeclarationWithFunc(node *ast.InterfaceDeclarati
 			node.Location(),
 		)
 		node.SetType(iface)
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(iface, c.constantLocation(node.Constant))
+		}
 		c.registerNamespaceDeclarationCheck(fullConstantName, node, iface, c.IsHeader())
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
 	}

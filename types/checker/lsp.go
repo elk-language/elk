@@ -58,6 +58,16 @@ func (l *LSPData) AddIdentifierInstance(identifier types.Identifier, loc *positi
 		return
 	}
 
+	switch ident := identifier.(type) {
+	case *types.Constant:
+		switch t := ident.Type.(type) {
+		case *types.SingletonClass:
+			identifier = t.AttachedObject
+		case types.Namespace:
+			identifier = t
+		}
+	}
+
 	l.IdentifierIndex.Push(NewIdentifierInstance(
 		identifier,
 		loc.Span,
@@ -588,6 +598,9 @@ func (l *LSPData) sortByPosition() {
 	})
 	slices.SortFunc(l.constantScopes.Slice, func(a, b *constantScope) int {
 		return sortBySpan(a.span, b.span)
+	})
+	slices.SortFunc(l.IdentifierIndex.Slice, func(a, b *IdentifierInstance) int {
+		return sortBySpan(a.Span, b.Span)
 	})
 }
 

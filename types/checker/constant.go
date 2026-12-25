@@ -12,6 +12,15 @@ import (
 	"github.com/elk-language/elk/value/symbol"
 )
 
+func (c *Checker) constantLocation(node ast.ExpressionNode) *position.Location {
+	switch node := node.(type) {
+	case *ast.ConstantLookupNode:
+		return c.constantLocation(node.Right)
+	default:
+		return node.Location()
+	}
+}
+
 // Checks whether all constants specified in `using` statements have been defined
 func (c *Checker) checkConstantPlaceholders() {
 	for _, placeholder := range c.constantPlaceholders {
@@ -154,6 +163,7 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 
 		constant := container.DefineConstant(node.DocComment(), constantName, typ, node.Location().FilePath)
 		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(constant, c.constantLocation(node.Constant))
 			c.LSPData.AddDeclaration(fullConstantName, node.DocComment(), node.Location())
 			c.LSPData.AddHashInput("%s", constant.InspectSignature())
 		}
@@ -178,6 +188,7 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 	declaredType := c.TypeOf(node.TypeNode)
 	constant := container.DefineConstant(node.DocComment(), constantName, declaredType, node.Location().FilePath)
 	if c.LSPData != nil {
+		c.LSPData.AddIdentifierInstance(constant, c.constantLocation(node.Constant))
 		c.LSPData.AddDeclaration(fullConstantName, node.DocComment(), node.Location())
 		c.LSPData.AddHashInput("%s", constant.InspectSignature())
 	}
@@ -303,7 +314,6 @@ func (c *Checker) constantLookupType(node *ast.ConstantLookupNode) *ast.PublicCo
 		constant.AddUseFile(node.Location().FilePath)
 		if c.LSPData != nil {
 			c.LSPData.AddUse(name, node.Right.Location())
-			c.LSPData.AddIdentifierInstance(constant, node.Right.Location())
 		}
 	}
 
@@ -423,6 +433,10 @@ func (c *Checker) resolveConstantLookup(node *ast.ConstantLookupNode, typ types.
 	case ast.InferredExpressionNode:
 		name, namespace := c.inferConstantLookupNamespace(node.Left, typ, location)
 		if namespace != nil {
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(namespace, location)
+			}
+
 			leftContainerName = name
 			leftContainerType = namespace
 		} else {
@@ -517,6 +531,9 @@ func (c *Checker) resolveConstantLookup(node *ast.ConstantLookupNode, typ types.
 	if !c.checkConstantIfNecessary(constantName, node.Right.Location()) {
 		return nil, constantName
 	}
+	if c.LSPData != nil {
+		c.LSPData.AddIdentifierInstance(constant, node.Right.Location())
+	}
 	return constant, constantName
 }
 
@@ -542,6 +559,9 @@ func (c *Checker) resolvePublicConstant(name string, location *position.Location
 		if types.IsNoValue(constant.Type) || types.IsConstantPlaceholder(constant.Type) {
 			c.addInvalidValueInExpressionError(fullName, location)
 			return nil, fullName
+		}
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(constant, location)
 		}
 		return constant, fullName
 
@@ -580,8 +600,10 @@ func (c *Checker) resolvePrivateConstant(name string, location *position.Locatio
 			c.addInvalidValueInExpressionError(fullName, location)
 			return nil, fullName
 		}
+		if c.LSPData != nil {
+			c.LSPData.AddIdentifierInstance(constant, location)
+		}
 		return constant, fullName
-
 	}
 
 	c.addFailure(
