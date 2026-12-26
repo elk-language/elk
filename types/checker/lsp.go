@@ -647,7 +647,7 @@ func (id *IdentifierInstance) InspectMarkdown() string {
 		buf.WriteString("\n\n")
 	}
 	buf.WriteString("```\n")
-	buf.WriteString(id.Identifier.InspectSignature())
+	buf.WriteString(id.Identifier.InspectIdentifierSignature())
 	buf.WriteString("\n```")
 
 	return buf.String()

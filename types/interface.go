@@ -46,6 +46,10 @@ func (i *Interface) InspectSignature() string {
 	return buf.String()
 }
 
+func (i *Interface) InspectIdentifierSignature() string {
+	return i.InspectSignature()
+}
+
 func (i *Interface) IsGeneric() bool {
 	return len(i.typeParameters) > 0
 }

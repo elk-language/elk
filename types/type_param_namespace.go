@@ -95,6 +95,10 @@ func (t *TypeParamNamespace) InspectSignature() string {
 	return t.docComment
 }
 
+func (t *TypeParamNamespace) InspectIdentifierSignature() string {
+	return t.docComment
+}
+
 func (t *TypeParamNamespace) DocComment() string {
 	return t.docComment
 }

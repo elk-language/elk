@@ -730,8 +730,9 @@ func inspectMethod(namespace Namespace, methodName symbol.Symbol) string {
 	}
 }
 
-func (m *Method) InspectSignatureWithModifiers(showModifiers bool) string {
+func (m *Method) InspectSignatureWithModifiersAndNamespace(showModifiers bool, namespace bool) string {
 	buffer := new(strings.Builder)
+
 	if showModifiers {
 		if m.IsPure() {
 			buffer.WriteString("pure ")
@@ -749,11 +750,21 @@ func (m *Method) InspectSignatureWithModifiers(showModifiers bool) string {
 
 	if m.IsMacro() {
 		buffer.WriteString("macro ")
-		name := m.Name.String()
-		buffer.WriteString(name[:len(name)-1])
+
+		if namespace {
+			buffer.WriteString(m.inspect())
+		} else {
+			name := m.Name.String()
+			buffer.WriteString(name[:len(name)-1])
+		}
 	} else {
 		buffer.WriteString("def ")
-		buffer.WriteString(m.Name.String())
+
+		if namespace {
+			buffer.WriteString(m.inspect())
+		} else {
+			buffer.WriteString(m.Name.String())
+		}
 	}
 
 	if len(m.TypeParameters) > 0 {
@@ -821,6 +832,14 @@ func (m *Method) InspectSignatureWithModifiers(showModifiers bool) string {
 	}
 
 	return buffer.String()
+}
+
+func (m *Method) InspectSignatureWithModifiers(showModifiers bool) string {
+	return m.InspectSignatureWithModifiersAndNamespace(showModifiers, false)
+}
+
+func (m *Method) InspectIdentifierSignature() string {
+	return m.InspectSignatureWithModifiersAndNamespace(true, true)
 }
 
 func (m *Method) InspectSignature() string {

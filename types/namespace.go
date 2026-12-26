@@ -979,6 +979,10 @@ func (i *InstanceVariable) InspectSignature() string {
 	return buf.String()
 }
 
+func (i *InstanceVariable) InspectIdentifierSignature() string {
+	return i.InspectSignature()
+}
+
 func (i *InstanceVariable) AllDeclarationFiles() iter.Seq[string] {
 	return func(yield func(string) bool) {
 		yield(i.declarationFile)

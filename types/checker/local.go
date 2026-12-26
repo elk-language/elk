@@ -83,6 +83,10 @@ func (l *Local) InspectSignature() string {
 	return l.Inspect()
 }
 
+func (l *Local) InspectIdentifierSignature() string {
+	return l.Inspect()
+}
+
 func (l *Local) copy() *Local {
 	return &Local{
 		docComment:                 l.docComment,

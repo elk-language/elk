@@ -54,6 +54,10 @@ func (c *Constant) InspectSignature() string {
 	return fmt.Sprintf("const %s: %s", c.FullName(), Inspect(c.Type))
 }
 
+func (c *Constant) InspectIdentifierSignature() string {
+	return c.InspectSignature()
+}
+
 func (c *Constant) AllDeclarationFiles() iter.Seq[string] {
 	return func(yield func(string) bool) {
 		if !yield(c.declarationFile) {

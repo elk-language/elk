@@ -58,6 +58,10 @@ func (m *Mixin) InspectSignature() string {
 	return buf.String()
 }
 
+func (m *Mixin) InspectIdentifierSignature() string {
+	return m.InspectSignature()
+}
+
 func (m *Mixin) IsGeneric() bool {
 	return len(m.typeParameters) > 0
 }

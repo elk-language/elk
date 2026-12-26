@@ -42,6 +42,10 @@ func (m *Module) InspectSignature() string {
 	return buf.String()
 }
 
+func (m *Module) InspectIdentifierSignature() string {
+	return m.InspectSignature()
+}
+
 func (m *Module) IvarIndices() *ivar.IvarIndices {
 	return m.ivarIndices
 }

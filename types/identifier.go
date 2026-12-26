@@ -11,7 +11,7 @@ type Identifier interface {
 	FullName() string
 	IdentifierName() string
 	DocComment() string
-	InspectSignature() string
+	InspectIdentifierSignature() string
 }
 
 // Represents an identifier local to a particular file

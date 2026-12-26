@@ -38,6 +38,10 @@ func (c *Class) traverse(parent Type, enter func(node, parent Type) TraverseOpti
 	}
 }
 
+func (c *Class) InspectIdentifierSignature() string {
+	return c.InspectSignature()
+}
+
 func (c *Class) InspectSignature() string {
 	var buf strings.Builder
 

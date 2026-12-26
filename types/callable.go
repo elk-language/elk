@@ -325,6 +325,10 @@ func (c *Callable) InspectSignature() string {
 	return c.inspect()
 }
 
+func (c *Callable) InspectIdentifierSignature() string {
+	return c.inspect()
+}
+
 func (c *Callable) ToNonLiteral(env *GlobalEnvironment) Type {
 	return c
 }
