@@ -231,6 +231,8 @@ func (c *Checker) hoistAliasEntry(node *ast.AliasDeclarationEntry, namespace typ
 
 	alias := aliasedMethod.CreateAlias(newName)
 	if c.LSPData != nil {
+		c.LSPData.AddIdentifierInstance(aliasedMethod, node.OldName.Location())
+		c.LSPData.AddIdentifierInstance(alias, node.NewName.Location())
 		c.LSPData.AddHashInput("alias %s, %s", namespace.Name(), node.NewName)
 	}
 	alias.SetNative(c.IsHeader())
@@ -572,7 +574,8 @@ func (c *Checker) checkSignatureOfMethodDefinition(node *ast.MethodDefinitionNod
 	method.Node = node
 	node.SetType(method)
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignatureWithModifiers(true))
+		c.LSPData.AddIdentifierInstance(method, node.Name.Location())
+		c.LSPData.HashInput.Add(method.InspectIdentifierSignature())
 	}
 	c.registerMethodBodyCheck(method, node)
 	if mod != nil {
@@ -603,7 +606,8 @@ func (c *Checker) checkSignatureOfMethodSignatureDefinition(node *ast.MethodSign
 		node.Location(),
 	)
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignatureWithModifiers(true))
+		c.LSPData.AddIdentifierInstance(method, node.Name.Location())
+		c.LSPData.HashInput.Add(method.InspectIdentifierSignature())
 	}
 	if mod != nil {
 		c.popConstScope(node.Span().EndPos)
@@ -811,7 +815,8 @@ func (c *Checker) declareMethodForGetter(node *ast.AttributeParameterNode, docCo
 	method.SetAttribute(true)
 
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignatureWithModifiers(true))
+		c.LSPData.AddIdentifierInstance(method, node.Name.Location())
+		c.LSPData.HashInput.Add(method.InspectIdentifierSignature())
 	}
 
 	init := node.Initialiser
@@ -934,7 +939,8 @@ func (c *Checker) declareMethodForSetter(node *ast.AttributeParameterNode, docCo
 	method.SetAttribute(true)
 
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput("%s->%s", types.Inspect(method), method.InspectSignatureWithModifiers(true))
+		c.LSPData.AddIdentifierInstance(method, node.Name.Location())
+		c.LSPData.HashInput.Add(method.InspectIdentifierSignature())
 	}
 
 	methodNode := ast.NewMethodDefinitionNode(

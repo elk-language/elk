@@ -876,6 +876,9 @@ func (c *Checker) hoistMacroDefinition(node *ast.MacroDefinitionNode) {
 
 	macro.Node = node
 	node.SetType(macro)
+	if c.LSPData != nil {
+		c.LSPData.AddIdentifierInstance(macro, node.Name.Location())
+	}
 	c.registerMacroCheck(macro, node)
 }
 
@@ -960,7 +963,7 @@ func (c *Checker) newMacroChecker(
 func (c *Checker) checkMacroDefinition(node *ast.MacroDefinitionNode, macro *types.Method) {
 	c.method = macro
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput("%s then %s", macro.InspectSignatureWithModifiers(true), node.BodyString())
+		c.LSPData.AddHashInput("%s then %s", macro.InspectIdentifierSignature(), node.BodyString())
 	}
 
 	c.checkMethod(
