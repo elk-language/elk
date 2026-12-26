@@ -8941,6 +8941,10 @@ func (c *Checker) checkSignatureOfInstanceVariableDeclaration(node *ast.Instance
 		declaredType = c.TypeOf(declaredTypeNode)
 		node.TypeNode = declaredTypeNode
 		if ivar != nil {
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(ivar, node.Name.Location())
+			}
+
 			if ivar.SingleAssignment != false {
 				c.addRedeclareInstanceValueAsVariableError(name, ivarNamespace, node.Location())
 				node.SetType(types.Untyped{})
@@ -8987,9 +8991,11 @@ func (c *Checker) checkSignatureOfInstanceVariableDeclaration(node *ast.Instance
 		node.SetType(types.Untyped{})
 		return
 	}
-
 	node.SetType(declaredType)
-	c.declareInstanceVariable(symbol.ToSymbol(name), declaredType, node.DocComment(), false, node.Location(), node.Location())
+	ivar = c.declareInstanceVariable(symbol.ToSymbol(name), declaredType, node.DocComment(), false, node.Location(), node.Location())
+	if c.LSPData != nil {
+		c.LSPData.AddIdentifierInstance(ivar, node.Name.Location())
+	}
 }
 
 func (c *Checker) checkSignatureOfInstanceValueDeclaration(node *ast.InstanceValueDeclarationNode) {
@@ -9019,6 +9025,10 @@ func (c *Checker) checkSignatureOfInstanceValueDeclaration(node *ast.InstanceVal
 		declaredType = c.TypeOf(declaredTypeNode)
 		node.TypeNode = declaredTypeNode
 		if ivar != nil {
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(ivar, node.Name.Location())
+			}
+
 			if ivar.SingleAssignment != true {
 				c.addRedeclareInstanceVariableAsValueError(name, ivarNamespace, node.Location())
 				node.SetType(types.Untyped{})
@@ -9067,7 +9077,10 @@ func (c *Checker) checkSignatureOfInstanceValueDeclaration(node *ast.InstanceVal
 	}
 
 	node.SetType(declaredType)
-	c.declareInstanceVariable(symbol.ToSymbol(name), declaredType, node.DocComment(), true, node.Location(), node.Location())
+	ivar = c.declareInstanceVariable(symbol.ToSymbol(name), declaredType, node.DocComment(), true, node.Location(), node.Location())
+	if c.LSPData != nil {
+		c.LSPData.AddIdentifierInstance(ivar, node.Name.Location())
+	}
 }
 
 func (c *Checker) checkLocalDeclaration(
@@ -9834,7 +9847,7 @@ func (c *Checker) declareModule(docComment string, namespace types.Namespace, co
 	return module
 }
 
-func (c *Checker) declareInstanceVariable(name symbol.Symbol, typ types.Type, docComment string, singleAssignment bool, errLoc, loc *position.Location) {
+func (c *Checker) declareInstanceVariable(name symbol.Symbol, typ types.Type, docComment string, singleAssignment bool, errLoc, loc *position.Location) *types.InstanceVariable {
 	container := c.currentConstScope().container
 
 	if !singleAssignment {
@@ -9853,7 +9866,9 @@ func (c *Checker) declareInstanceVariable(name symbol.Symbol, typ types.Type, do
 			errLoc,
 		)
 	}
-	container.DefineInstanceVariable(name, types.NewInstanceVariable(name, typ, docComment, loc.FilePath, singleAssignment))
+	ivar := types.NewInstanceVariable(name, typ, docComment, loc.FilePath, singleAssignment)
+	container.DefineInstanceVariable(name, ivar)
+	return ivar
 }
 
 func (c *Checker) addInstanceVariableInImmutableClassError(ivarName string, container types.Namespace, errSpan *position.Location) {
