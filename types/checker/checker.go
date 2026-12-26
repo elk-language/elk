@@ -5649,6 +5649,10 @@ func (c *Checker) checkNonNilableInstanceVariableForClass(class *types.Class, lo
 		for ivar := range types.SortedInstanceVariables(class) {
 			if !c.IsNilable(ivar.Type) {
 				for _, loc := range locations {
+					prevDiagnostics := c.currentDiagnostics
+					programNode := c.ASTCache.GetAST(loc.FilePath)
+					c.currentDiagnostics = programNode.Diagnostics
+
 					c.addFailure(
 						fmt.Sprintf(
 							"instance variable `%s` must be initialised in the constructor, since it is not nilable",
@@ -5656,10 +5660,15 @@ func (c *Checker) checkNonNilableInstanceVariableForClass(class *types.Class, lo
 						),
 						loc,
 					)
+					c.currentDiagnostics = prevDiagnostics
 				}
 			}
 			if ivar.SingleAssignment {
 				for _, loc := range locations {
+					prevDiagnostics := c.currentDiagnostics
+					programNode := c.ASTCache.GetAST(loc.FilePath)
+					c.currentDiagnostics = programNode.Diagnostics
+
 					c.addFailure(
 						fmt.Sprintf(
 							"instance value `%s` must be initialised in the constructor",
@@ -5667,6 +5676,7 @@ func (c *Checker) checkNonNilableInstanceVariableForClass(class *types.Class, lo
 						),
 						loc,
 					)
+					c.currentDiagnostics = prevDiagnostics
 				}
 			}
 
@@ -5687,6 +5697,10 @@ func (c *Checker) checkNonNilableInstanceVariableForClass(class *types.Class, lo
 
 		if ivar.SingleAssignment {
 			for _, loc := range locations {
+				prevDiagnostics := c.currentDiagnostics
+				programNode := c.ASTCache.GetAST(loc.FilePath)
+				c.currentDiagnostics = programNode.Diagnostics
+
 				c.addFailure(
 					fmt.Sprintf(
 						"instance value `%s` must be initialised in the constructor",
@@ -5694,12 +5708,17 @@ func (c *Checker) checkNonNilableInstanceVariableForClass(class *types.Class, lo
 					),
 					loc,
 				)
+				c.currentDiagnostics = prevDiagnostics
 			}
 			continue
 		}
 
 		if !c.IsNilable(ivar.Type) {
 			for _, loc := range locations {
+				prevDiagnostics := c.currentDiagnostics
+				programNode := c.ASTCache.GetAST(loc.FilePath)
+				c.currentDiagnostics = programNode.Diagnostics
+
 				c.addFailure(
 					fmt.Sprintf(
 						"instance variable `%s` must be initialised in the constructor, since it is non-nilable",
@@ -5707,6 +5726,7 @@ func (c *Checker) checkNonNilableInstanceVariableForClass(class *types.Class, lo
 					),
 					loc,
 				)
+				c.currentDiagnostics = prevDiagnostics
 			}
 		}
 

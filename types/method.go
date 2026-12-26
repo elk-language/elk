@@ -746,8 +746,15 @@ func (m *Method) InspectSignatureWithModifiers(showModifiers bool) string {
 			buffer.WriteString("native ")
 		}
 	}
-	buffer.WriteString("def ")
-	buffer.WriteString(m.Name.String())
+
+	if m.IsMacro() {
+		buffer.WriteString("macro ")
+		name := m.Name.String()
+		buffer.WriteString(name[:len(name)-1])
+	} else {
+		buffer.WriteString("def ")
+		buffer.WriteString(m.Name.String())
+	}
 
 	if len(m.TypeParameters) > 0 {
 		buffer.WriteRune('[')

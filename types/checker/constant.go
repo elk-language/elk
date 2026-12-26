@@ -32,10 +32,15 @@ func (c *Checker) checkConstantPlaceholders() {
 			continue
 		}
 
+		prevDiagnostics := c.currentDiagnostics
+		programNode := c.ASTCache.GetAST(placeholder.Location.FilePath)
+		c.currentDiagnostics = programNode.Diagnostics
+
 		c.addFailureWithLocation(
 			fmt.Sprintf("undefined type or constant `%s`", lexer.Colorize(placeholder.FullName)),
 			placeholder.Location,
 		)
+		c.currentDiagnostics = prevDiagnostics
 	}
 	c.constantPlaceholders = nil
 }

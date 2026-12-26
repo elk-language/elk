@@ -39,6 +39,7 @@ type signatureCheckEntry struct {
 	flags          bitfield.BitField32
 	mode           mode
 	node           ast.Node
+	diagnostics    *diagnostic.SyncDiagnosticList
 }
 
 func (c *Checker) registerSignatureCheck(node ast.Node) {
@@ -50,6 +51,7 @@ func (c *Checker) registerSignatureCheck(node ast.Node) {
 		flags:          c.flags,
 		mode:           c.mode,
 		selfType:       c.selfType,
+		diagnostics:    c.currentDiagnostics,
 	}
 
 	if entries, exists := c.signatureChecks.GetOk(namespaceName); exists {
@@ -76,12 +78,14 @@ func (c *Checker) checkSignatures(methodSignatures *[]signatureCheckEntry) {
 		prevSelfType := c.selfType
 		prevFlags := c.flags
 		prevMode := c.mode
+		prevDiagnostics := c.currentDiagnostics
 
 		c.constantScopes = signatureCheck.constantScopes
 		c.methodScopes = signatureCheck.methodScopes
 		c.selfType = signatureCheck.selfType
 		c.flags = signatureCheck.flags
 		c.mode = signatureCheck.mode
+		c.currentDiagnostics = signatureCheck.diagnostics
 
 		switch node := signatureCheck.node.(type) {
 		case *ast.MethodDefinitionNode:
@@ -112,6 +116,7 @@ func (c *Checker) checkSignatures(methodSignatures *[]signatureCheckEntry) {
 		c.selfType = prevSelfType
 		c.flags = prevFlags
 		c.mode = prevMode
+		c.currentDiagnostics = prevDiagnostics
 	}
 
 	*methodSignatures = nil
@@ -656,10 +661,16 @@ func (c *Checker) checkMethodPlaceholders() {
 			continue
 		}
 
+		prevDiagnostics := c.currentDiagnostics
+		programNode := c.ASTCache.GetAST(placeholder.Location().FilePath)
+		c.currentDiagnostics = programNode.Diagnostics
+
 		c.addFailureWithLocation(
 			fmt.Sprintf("undefined method `%s`", lexer.Colorize(placeholder.FullName())),
 			placeholder.Location(),
 		)
+
+		c.currentDiagnostics = prevDiagnostics
 	}
 	c.methodPlaceholders = nil
 }
@@ -758,6 +769,10 @@ func (c *Checker) checkMethodInConstant(method *types.Method, usedInConstants ds
 		c.checkMethodInConstant(calledMethod, usedInConstants)
 	}
 
+	prevDiagnostics := c.currentDiagnostics
+	programNode := c.ASTCache.GetAST(method.DeclarationFile())
+	c.currentDiagnostics = programNode.Diagnostics
+
 	for usedInConstant := range usedInConstants {
 		if method.UsedConstants.Contains(usedInConstant) {
 			c.addFailureWithLocation(
@@ -770,6 +785,8 @@ func (c *Checker) checkMethodInConstant(method *types.Method, usedInConstants ds
 			)
 		}
 	}
+
+	c.currentDiagnostics = prevDiagnostics
 }
 
 func (c *Checker) declareMethodForGetter(node *ast.AttributeParameterNode, docComment string, pure bool) {
