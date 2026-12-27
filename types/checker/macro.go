@@ -1037,11 +1037,15 @@ func (c *Checker) declareMacro(
 
 			name := symbol.ToSymbol(c.identifierToName(p.Name))
 			paramType := types.NewParameter(
+				p.DocComment(),
 				name,
 				declaredType,
 				kind,
 				false,
 			)
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(paramType, p.Name.Location())
+			}
 			p.SetType(paramType)
 			params = append(params, paramType)
 		default:

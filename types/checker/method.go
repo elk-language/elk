@@ -2495,6 +2495,8 @@ func (c *Checker) declareMethod(
 	)
 }
 
+const poolParamDocComment = "Predefined parameter for async methods that let's the caller specify which thread pool should be used to execute the promise created by the async call."
+
 func (c *Checker) declareMethodWithBase(
 	baseMethod *types.Method,
 	typeArgMap types.TypeArgumentMap,
@@ -2643,11 +2645,15 @@ func (c *Checker) declareMethodWithBase(
 			}
 			name := symbol.ToSymbol(pName)
 			paramType := types.NewParameter(
+				p.DocComment(),
 				name,
 				declaredType,
 				kind,
 				false,
 			)
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(paramType, p.Name.Location())
+			}
 			p.SetType(paramType)
 			params = append(params, paramType)
 		case *ast.MethodParameterNode:
@@ -2704,11 +2710,15 @@ func (c *Checker) declareMethodWithBase(
 			}
 			name := symbol.ToSymbol(pName)
 			paramType := types.NewParameter(
+				p.DocComment(),
 				name,
 				declaredType,
 				kind,
 				false,
 			)
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(paramType, p.Name.Location())
+			}
 			p.SetType(paramType)
 			params = append(params, paramType)
 		case *ast.SignatureParameterNode:
@@ -2740,11 +2750,15 @@ func (c *Checker) declareMethodWithBase(
 			}
 			name := symbol.ToSymbol(pName)
 			paramType := types.NewParameter(
+				p.DocComment(),
 				name,
 				declaredType,
 				kind,
 				false,
 			)
+			if c.LSPData != nil {
+				c.LSPData.AddIdentifierInstance(paramType, p.Name.Location())
+			}
 			p.SetType(paramType)
 			params = append(params, paramType)
 		default:
@@ -2756,6 +2770,7 @@ func (c *Checker) declareMethodWithBase(
 	}
 	if async {
 		paramType := types.NewParameter(
+			poolParamDocComment,
 			symbol.ToSymbol("_pool"),
 			c.Std(symbol.C_ThreadPool),
 			types.DefaultValueParameterKind,

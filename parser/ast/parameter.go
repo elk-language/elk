@@ -64,6 +64,7 @@ const (
 // Represents a formal parameter in function or struct declarations eg. `foo: String = 'bar'`
 type FormalParameterNode struct {
 	TypedNodeBase
+	DocCommentableNodeBase
 	Name        IdentifierNode // name of the variable
 	TypeNode    TypeNode       // type of the variable
 	Initialiser ExpressionNode // value assigned to the variable
@@ -83,6 +84,7 @@ func (n *FormalParameterNode) splice(loc *position.Location, args *[]Node, unquo
 
 	return &FormalParameterNode{
 		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
+		comment:       n.comment,
 		Name:          n.Name.splice(loc, args, unquote).(IdentifierNode),
 		TypeNode:      typeNode,
 		Initialiser:   init,
@@ -292,6 +294,7 @@ func (n *FormalParameterNode) Error() string {
 // Represents a formal parameter in method declarations eg. `foo: String = 'bar'`
 type MethodParameterNode struct {
 	TypedNodeBase
+	DocCommentableNodeBase
 	Name                IdentifierNode // name of the variable
 	TypeNode            TypeNode       // type of the variable
 	Initialiser         ExpressionNode // value assigned to the variable
@@ -311,6 +314,7 @@ func (n *MethodParameterNode) splice(loc *position.Location, args *[]Node, unquo
 	}
 
 	return &MethodParameterNode{
+		comment:             n.comment,
 		TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
 		Name:                n.Name.splice(loc, args, unquote).(IdentifierNode),
 		TypeNode:            typeNode,
@@ -536,6 +540,7 @@ func NewMethodParameterNode(loc *position.Location, name IdentifierNode, setIvar
 // Represents a signature parameter in method and function signatures eg. `foo?: String`
 type SignatureParameterNode struct {
 	TypedNodeBase
+	DocCommentableNodeBase
 	Name     IdentifierNode // name of the variable
 	TypeNode TypeNode       // type of the variable
 	Optional bool           // whether this parameter is optional
@@ -549,6 +554,7 @@ func (n *SignatureParameterNode) splice(loc *position.Location, args *[]Node, un
 	}
 
 	return &SignatureParameterNode{
+		comment:       n.comment,
 		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
 		Name:          n.Name.splice(loc, args, unquote).(IdentifierNode),
 		TypeNode:      typeNode,
@@ -719,6 +725,7 @@ func NewSignatureParameterNode(loc *position.Location, name IdentifierNode, typ 
 // Represents an attribute declaration in getters, setters and accessors eg. `foo: String`
 type AttributeParameterNode struct {
 	TypedNodeBase
+	DocCommentableNodeBase
 	Name        IdentifierNode // name of the variable
 	TypeNode    TypeNode       // type of the variable
 	Initialiser ExpressionNode // value assigned to the variable
@@ -736,6 +743,7 @@ func (n *AttributeParameterNode) splice(loc *position.Location, args *[]Node, un
 	}
 
 	return &AttributeParameterNode{
+		comment:       n.comment,
 		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
 		Name:          n.Name.splice(loc, args, unquote).(IdentifierNode),
 		TypeNode:      typeNode,

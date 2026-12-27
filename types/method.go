@@ -3,6 +3,7 @@ package types
 import (
 	"fmt"
 	"iter"
+	"slices"
 	"strings"
 
 	"github.com/elk-language/elk/bitfield"
@@ -40,16 +41,24 @@ const (
 type Parameter struct {
 	Name             symbol.Symbol
 	Type             Type
+	declaration      *position.Location
+	uses             []*position.Location
+	docComment       string
 	Kind             ParameterKind
 	InstanceVariable bool
 }
 
+var _ LocalIdentifier = &Parameter{}
+
 func (p *Parameter) Copy() *Parameter {
 	return &Parameter{
+		docComment:       p.docComment,
 		Name:             p.Name,
 		Type:             p.Type,
 		Kind:             p.Kind,
 		InstanceVariable: p.InstanceVariable,
+		declaration:      p.declaration,
+		uses:             slices.Clone(p.uses),
 	}
 }
 
@@ -74,12 +83,56 @@ func (p *Parameter) DeepCopyEnv(oldEnv, newEnv *GlobalEnvironment) *Parameter {
 	return newParam
 }
 
-func NewParameter(name symbol.Symbol, typ Type, kind ParameterKind, instanceVariable bool) *Parameter {
+func NewParameter(docComment string, name symbol.Symbol, typ Type, kind ParameterKind, instanceVariable bool) *Parameter {
 	return &Parameter{
+		docComment:       docComment,
 		Name:             name,
 		Type:             typ,
 		Kind:             kind,
 		InstanceVariable: instanceVariable,
+	}
+}
+
+func (p *Parameter) LocalIdentifier() {}
+
+func (p *Parameter) FullName() string {
+	return p.Name.String()
+}
+
+func (p *Parameter) IdentifierName() string {
+	return p.Name.String()
+}
+
+func (p *Parameter) InspectIdentifierSignature() string {
+	var buf strings.Builder
+
+	buf.WriteString("param ")
+	buf.WriteString(p.inspect())
+
+	return buf.String()
+}
+
+func (p *Parameter) AllUses() iter.Seq[*position.Location] {
+	return slices.Values(p.uses)
+}
+
+func (p *Parameter) Uses() []*position.Location {
+	return p.uses
+}
+
+func (p *Parameter) DocComment() string {
+	return p.docComment
+}
+
+func (p *Parameter) Declaration() *position.Location {
+	return p.declaration
+}
+
+func (p *Parameter) AllDeclarations() iter.Seq[*position.Location] {
+	return func(yield func(*position.Location) bool) {
+		if !yield(p.declaration) {
+			return
+		}
 	}
 }
 

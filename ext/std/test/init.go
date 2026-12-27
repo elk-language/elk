@@ -40,6 +40,7 @@ func typecheckerInit(checker types.Checker) {
 		"assert!",
 		[]*types.Parameter{
 			types.NewParameter(
+				"",
 				symbol.ToSymbol("expression"),
 				expressionNodeMixin,
 				types.NormalParameterKind,

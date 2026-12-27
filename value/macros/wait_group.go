@@ -46,12 +46,14 @@ Example:
 		"spawn!",
 		[]*types.Parameter{
 			types.NewParameter(
+				"",
 				symbol.ToSymbol("wait_group"),
 				exprNode,
 				types.NormalParameterKind,
 				false,
 			),
 			types.NewParameter(
+				"",
 				symbol.ToSymbol("go_expr"),
 				goNode,
 				types.NormalParameterKind,

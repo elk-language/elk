@@ -919,6 +919,12 @@ func (p *Parser) keyValueExpression() ast.ExpressionNode {
 
 // formalParameter = identifier [":" typeAnnotationWithoutUnionAndVoid] ["=" expressionWithoutModifier]
 func (p *Parser) formalParameter() ast.ParameterNode {
+	var docComment string
+	if tok, ok := p.matchOk(token.DOC_COMMENT); ok {
+		docComment = tok.Value
+		p.swallowNewlines()
+	}
+
 	var init ast.ExpressionNode
 	var typ ast.TypeNode
 
@@ -971,17 +977,27 @@ func (p *Parser) formalParameter() ast.ParameterNode {
 		location = location.Join(init.Location())
 	}
 
-	return ast.NewFormalParameterNode(
+	param := ast.NewFormalParameterNode(
 		location,
 		name,
 		typ,
 		init,
 		kind,
 	)
+	if docComment != "" {
+		param.SetDocComment(docComment)
+	}
+	return param
 }
 
 // formalParameter = ["*" | "**"] identifier [":" typeAnnotationWithoutVoid] ["=" expressionWithoutModifier]
 func (p *Parser) methodParameter() ast.ParameterNode {
+	var docComment string
+	if tok, ok := p.matchOk(token.DOC_COMMENT); ok {
+		docComment = tok.Value
+		p.swallowNewlines()
+	}
+
 	var init ast.ExpressionNode
 	var typ ast.TypeNode
 
@@ -1039,7 +1055,7 @@ func (p *Parser) methodParameter() ast.ParameterNode {
 		}
 	}
 
-	return ast.NewMethodParameterNode(
+	param := ast.NewMethodParameterNode(
 		location,
 		name,
 		setIvar,
@@ -1047,6 +1063,10 @@ func (p *Parser) methodParameter() ast.ParameterNode {
 		init,
 		kind,
 	)
+	if docComment != "" {
+		param.SetDocComment(docComment)
+	}
+	return param
 }
 
 // parameterList = parameter ("," parameter)*
@@ -1139,6 +1159,12 @@ func (p *Parser) methodParameterList(stopTokens ...token.Type) []ast.ParameterNo
 
 // signatureParameter = ["*" | "**"] identifier ["?"] [":" typeAnnotation]
 func (p *Parser) signatureParameter() ast.ParameterNode {
+	var docComment string
+	if tok, ok := p.matchOk(token.DOC_COMMENT); ok {
+		docComment = tok.Value
+		p.swallowNewlines()
+	}
+
 	var typ ast.TypeNode
 	var opt bool
 
@@ -1191,13 +1217,17 @@ func (p *Parser) signatureParameter() ast.ParameterNode {
 		location = location.Join(typ.Location())
 	}
 
-	return ast.NewSignatureParameterNode(
+	param := ast.NewSignatureParameterNode(
 		location,
 		name,
 		typ,
 		opt,
 		kind,
 	)
+	if docComment != "" {
+		param.SetDocComment(docComment)
+	}
+	return param
 }
 
 // signatureParameterList = signatureParameter ("," signatureParameter)*

@@ -553,6 +553,7 @@ const (
 	PATTERN           // Keyword `pattern`
 	EXACT             // Keyword `exact`
 	IMMUTABLE         // Keyword `immutable`
+	PARAM             // Keyword `param`
 	LABEL_KEYWORD_END // Keywords end here
 )
 
@@ -666,6 +667,7 @@ var Keywords = map[string]Type{
 	"pattern":         PATTERN,
 	"exact":           EXACT,
 	"immutable":       IMMUTABLE,
+	"param":           PARAM,
 }
 
 var tokenNames = [...]string{
@@ -951,4 +953,5 @@ var tokenNames = [...]string{
 	PATTERN:         "pattern",
 	EXACT:           "exact",
 	IMMUTABLE:       "immutable",
+	PARAM:           "param",
 }

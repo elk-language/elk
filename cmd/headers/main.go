@@ -430,7 +430,8 @@ func methodConstructorArguments(buffer *bytes.Buffer, methodName symbol.Symbol, 
 		for _, param := range method.Params {
 			fmt.Fprintf(
 				buffer,
-				"NewParameter(symbol.ToSymbol(%q), %s, %s, %t),",
+				"NewParameter(%q, symbol.ToSymbol(%q), %s, %s, %t),",
+				param.DocComment(),
 				param.Name.String(),
 				typeToCode(param.Type, false),
 				param.Kind,
@@ -943,7 +944,8 @@ func typeToCode(typ types.Type, init bool) string {
 			for _, param := range t.Body.Params {
 				fmt.Fprintf(
 					buff,
-					"NewParameter(symbol.ToSymbol(%q), %s, %s, %t),",
+					"NewParameter(%q, symbol.ToSymbol(%q), %s, %s, %t),",
+					param.DocComment(),
 					param.Name.String(),
 					typeToCode(param.Type, false),
 					param.Kind,
