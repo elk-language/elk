@@ -189,4 +189,5 @@ func InitGlobalEnvironment() {
 	initDateTimeSpan()
 	initTimezone()
 	initSize()
+	initDecimal()
 }
