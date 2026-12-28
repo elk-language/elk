@@ -2411,7 +2411,7 @@ func (c *Checker) checkBinaryOpMethodCall(
 		nil,
 		[]ast.ExpressionNode{node.Right},
 		nil,
-		node.Location(),
+		node.Op.Location(),
 	)
 	if chosenMethodName != methodName {
 		newNode := ast.NewMethodCallNode(

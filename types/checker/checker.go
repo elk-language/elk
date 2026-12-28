@@ -2761,7 +2761,7 @@ func (c *Checker) checkUnaryExpression(node *ast.UnaryExpressionNode) ast.Expres
 			nil,
 			nil,
 			nil,
-			node.Location(),
+			node.Op.Location(),
 		)
 		if methodName != symbol.OpUnaryPlus {
 			newNode := ast.NewMethodCallNode(
@@ -2796,7 +2796,7 @@ func (c *Checker) checkUnaryExpression(node *ast.UnaryExpressionNode) ast.Expres
 			nil,
 			nil,
 			nil,
-			node.Location(),
+			node.Op.Location(),
 		)
 		if methodName != symbol.OpNegate {
 			newNode := ast.NewMethodCallNode(
@@ -2823,7 +2823,7 @@ func (c *Checker) checkUnaryExpression(node *ast.UnaryExpressionNode) ast.Expres
 			nil,
 			nil,
 			nil,
-			node.Location(),
+			node.Op.Location(),
 		)
 		if methodName != symbol.OpPop {
 			newNode := ast.NewMethodCallNode(
@@ -2849,7 +2849,7 @@ func (c *Checker) checkUnaryExpression(node *ast.UnaryExpressionNode) ast.Expres
 			nil,
 			nil,
 			nil,
-			node.Location(),
+			node.Op.Location(),
 		)
 		if methodName != symbol.OpBitwiseNot {
 			newNode := ast.NewMethodCallNode(
@@ -6418,7 +6418,7 @@ func (c *Checker) checkGenericConstructorCallNode(node *ast.GenericConstructorCa
 			class,
 		)
 	} else {
-		c.addUseLocationToMethod(method, node.Location())
+		c.addUseLocationToMethod(method, node.ClassNode.Location())
 	}
 
 	method, typedPositionalArguments := c.checkNonGenericMethodArguments(
@@ -6503,7 +6503,7 @@ func (c *Checker) checkConstructorCallNode(node *ast.ConstructorCallNode) ast.Ex
 			)
 		} else {
 			c.addToMethodCache(method)
-			c.addUseLocationToMethod(method, node.Location())
+			c.addUseLocationToMethod(method, node.ClassNode.Location())
 		}
 
 		method, typedPositionalArguments := c.checkNonGenericMethodArguments(
@@ -6540,7 +6540,7 @@ func (c *Checker) checkConstructorCallNode(node *ast.ConstructorCallNode) ast.Ex
 	} else {
 		method = c.deepCopyMethod(method)
 		c.addToMethodCache(method)
-		c.addUseLocationToMethod(method, node.Location())
+		c.addUseLocationToMethod(method, node.ClassNode.Location())
 	}
 
 	method, typedPositionalArguments, typeArgMap := c.checkMethodArgumentsAndInferTypeArguments(
@@ -7037,7 +7037,7 @@ func (c *Checker) checkSubscriptAssignment(subscriptNode *ast.SubscriptExpressio
 		nil,
 		[]ast.ExpressionNode{subscriptNode.Key, assignmentNode.Right},
 		nil,
-		assignmentNode.Location(),
+		assignmentNode.Op.Location(),
 	)
 	if methodName != symbol.OpSubscriptSet {
 		newNode := ast.NewMethodCallNode(
@@ -7068,7 +7068,7 @@ func (c *Checker) checkAttributeAssignment(attributeNode *ast.AttributeAccessNod
 		nil,
 		[]ast.ExpressionNode{assignmentNode.Right},
 		nil,
-		assignmentNode.Location(),
+		assignmentNode.Op.Location(),
 	)
 	if methodName != originalMethodName {
 		newNode := ast.NewMethodCallNode(
@@ -9569,7 +9569,7 @@ func (c *Checker) checkSelectBinaryExpressionNode(node *ast.BinaryExpressionNode
 		nil,
 		[]ast.ExpressionNode{node.Right},
 		nil,
-		node.Location(),
+		node.Op.Location(),
 	)
 	leftType := c.TypeOf(left)
 

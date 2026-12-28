@@ -15,6 +15,7 @@ import (
 	"github.com/elk-language/elk/lsp/schema"
 	"github.com/elk-language/elk/parser"
 	"github.com/elk-language/elk/parser/ast"
+	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/types/checker"
 )
@@ -29,19 +30,19 @@ func (l *lsp) handleTextDocumentHoverRequest(msg *schema.ReceivedMessage) {
 		return
 	}
 
-	position := request.Params.Position
+	pos := request.Params.Position
 	filename := l.lspURIToFilePath(request.Params.TextDocument.URI)
 	file, _ := l.fileCache.Map.Get(filename)
 	file.Lock()
 
 	var hover *schema.Hover
-	offset := l.lspPositionToByteOffset(position, file.Content)
+	offset := l.lspPositionToByteOffset(pos, file.Content)
 
 	l.logger.Info(
 		"parsed hover data",
 		"file", filename,
-		"lspLine", position.Line,
-		"lspCharacter", position.Character,
+		"lspLine", pos.Line,
+		"lspCharacter", pos.Character,
 		"byteOffset", offset,
 	)
 fileGroupLoop:
@@ -55,6 +56,9 @@ fileGroupLoop:
 		}
 		lspData := typedNode.LSPData.(*checker.LSPData)
 
+		var hoverSpan *position.Span
+		var hoverBuf strings.Builder
+
 	identLoop:
 		for _, idInstance := range lspData.IdentifierIndex.All() {
 			if offset < idInstance.Span.StartPos.ByteOffset {
@@ -64,6 +68,11 @@ fileGroupLoop:
 				continue identLoop
 			}
 
+			hoverSpan = idInstance.Span
+			if hoverBuf.Len() > 0 {
+				hoverBuf.WriteString("\n\n---\n")
+			}
+			hoverBuf.WriteString(idInstance.InspectMarkdown())
 			hover = &schema.Hover{
 				Range: l.spanToLSP(idInstance.Span, file),
 				Contents: schema.MarkupContent{
@@ -71,8 +80,7 @@ fileGroupLoop:
 					Value: idInstance.InspectMarkdown(),
 				},
 			}
-			fileGroup.unlock()
-			break fileGroupLoop
+			break identLoop
 		}
 
 		narrowestTypedNode := narrowestNodeAtOffset(typedNode, offset)
@@ -80,25 +88,35 @@ fileGroupLoop:
 		if narrowestTypedNode != nil && nodeTypeIsHoverable(narrowestTypedNode) {
 			typ := fileGroup.checker.TypeOf(narrowestTypedNode)
 
-			if typ != nil && !types.IsVoid(typ) {
-				widerType := fileGroup.checker.ToNonLiteral(typ, true)
-				var buf strings.Builder
-				buf.WriteString("Type:\n")
-				buf.WriteString("```\n")
-				buf.WriteString(types.Inspect(typ))
-				if widerType != typ {
-					buf.WriteString(" <: ")
-					buf.WriteString(types.Inspect(widerType))
-				}
-				buf.WriteString("\n```")
-				hover = &schema.Hover{
-					Range: l.spanToLSP(narrowestTypedNode.Span(), file),
-					Contents: schema.MarkupContent{
-						Kind:  schema.MarkupKindEnum.Markdown,
-						Value: buf.String(),
-					},
+			if hoverSpan == nil || hoverSpan.Equal(narrowestTypedNode.Span()) {
+				if typ != nil && !types.IsVoid(typ) && !types.IsUntyped(typ) {
+					hoverSpan = narrowestTypedNode.Span()
+					widerType := fileGroup.checker.ToNonLiteral(typ, true)
+					if hoverBuf.Len() > 0 {
+						hoverBuf.WriteString("\n\n---\n")
+					}
+					hoverBuf.WriteString("Type:\n")
+					hoverBuf.WriteString("```\n")
+					hoverBuf.WriteString(types.Inspect(typ))
+					if widerType != typ {
+						hoverBuf.WriteString(" <: ")
+						hoverBuf.WriteString(types.Inspect(widerType))
+					}
+					hoverBuf.WriteString("\n```")
 				}
 			}
+		}
+
+		if hoverBuf.Len() > 0 {
+			hover = &schema.Hover{
+				Range: l.spanToLSP(hoverSpan, file),
+				Contents: schema.MarkupContent{
+					Kind:  schema.MarkupKindEnum.Markdown,
+					Value: hoverBuf.String(),
+				},
+			}
+			fileGroup.unlock()
+			break fileGroupLoop
 		}
 
 		fileGroup.unlock()
