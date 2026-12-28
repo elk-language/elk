@@ -831,6 +831,7 @@ func (c *Checker) ctxDone() bool {
 }
 
 func (c *Checker) RecheckFileForLSP(node *ast.ProgramNode) {
+	c.state.Set(SuccessState)
 	c.LSPData = NewLSPData()
 	c.methodBodyChecks = nil
 	c.macroChecks = nil
@@ -1112,6 +1113,7 @@ func (c *Checker) checkClassesWithIvars(loc *position.Location) {
 }
 
 func (c *Checker) CheckFile(filename string) compiler.Compiler {
+	c.state.Set(SuccessState)
 	c.Filename = filename
 	node, new, err := c.ASTCache.GetASTParse(filename)
 	if err != nil {
@@ -1519,6 +1521,7 @@ func (c *Checker) setMode(mode mode) {
 func (c *Checker) ClearErrors() {
 	c.globalDiagnostics = diagnostic.NewSyncDiagnosticList()
 	c.currentDiagnostics = c.globalDiagnostics
+	c.state.Set(SuccessState)
 
 	for _, node := range c.ASTCache.AllASTs() {
 		node.Diagnostics.Clear()

@@ -89,6 +89,10 @@ func (s *Span) ByteIsWithin(byteOffset int) bool {
 	return s.StartPos.ByteOffset <= byteOffset && s.EndPos.ByteOffset >= byteOffset
 }
 
+func (s *Span) SpanIsWithin(innerSpan *Span) bool {
+	return s.StartPos.ByteOffset <= innerSpan.StartPos.ByteOffset && s.EndPos.ByteOffset >= innerSpan.EndPos.ByteOffset
+}
+
 func (s *Span) Span() *Span {
 	return s
 }

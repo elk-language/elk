@@ -424,6 +424,9 @@ func (c *Checker) expandMacro(macro *types.Method, kind ast.MacroKind, posArgs [
 	patternNodeType := c.StdPatternNode()
 	typeNodeType := c.StdTypeNode()
 
+	prevState := c.state
+	c.state = ds.NewMutexBox(SuccessState)
+
 	if c.LSPData != nil {
 		c.LSPData.AddIdentifierInstance(macro, loc)
 		macro.AddUseFile(loc.FilePath)
@@ -444,8 +447,12 @@ func (c *Checker) expandMacro(macro *types.Method, kind ast.MacroKind, posArgs [
 	c.checkCanAssign(macro.ReturnType, expectedReturnType, loc)
 
 	if c.IsFailure() {
+		c.state = prevState
+		c.state.Set(FailureState)
 		return nil
 	}
+
+	c.state = prevState
 
 	constScope := c.currentConstScope()
 	runtimeArgs := make([]value.Value, 0, len(checkedArgs)+2)

@@ -58,6 +58,7 @@ fileGroupLoop:
 
 		var hoverSpan *position.Span
 		var hoverBuf strings.Builder
+		var hoverIdent types.Identifier
 
 	identLoop:
 		for _, idInstance := range lspData.IdentifierIndex.All() {
@@ -68,19 +69,30 @@ fileGroupLoop:
 				continue identLoop
 			}
 
+			hoverIdent = idInstance.Identifier
 			hoverSpan = idInstance.Span
 			if hoverBuf.Len() > 0 {
 				hoverBuf.WriteString("\n\n---\n")
 			}
 			hoverBuf.WriteString(idInstance.InspectMarkdown())
-			hover = &schema.Hover{
-				Range: l.spanToLSP(idInstance.Span, file),
-				Contents: schema.MarkupContent{
-					Kind:  schema.MarkupKindEnum.Markdown,
-					Value: idInstance.InspectMarkdown(),
-				},
-			}
 			break identLoop
+		}
+
+		if hoverMethod, ok := hoverIdent.(*types.Method); ok && hoverMethod.IsMacro() {
+			// hovered over a macro, add the expanded AST
+			file, _ := l.fileCache.Map.Get(filename)
+			syntaxNode := file.ParsedNode
+
+			macroNode := narrowestMacroNodeAtOffset(syntaxNode, offset)
+			if macroNode != nil {
+				expandedNode := narrowestSurroundingNode(typedNode, macroNode.Span())
+				if hoverBuf.Len() > 0 {
+					hoverBuf.WriteString("\n\n---\n")
+				}
+				hoverBuf.WriteString("Expanded Macro:\n```\n")
+				hoverBuf.WriteString(expandedNode.String())
+				hoverBuf.WriteString("\n```")
+			}
 		}
 
 		narrowestTypedNode := narrowestNodeAtOffset(typedNode, offset)
@@ -137,6 +149,72 @@ fileGroupLoop:
 	l.addWriteMessageTask(response)
 }
 
+func narrowestSurroundingNode(root ast.Node, span *position.Span) ast.Node {
+	var narrowest ast.Node
+	ast.Traverse(
+		root,
+		func(node, parent ast.Node) ast.TraverseOption {
+			if stmt, ok := node.(ast.StatementNode); ok && stmt.Prepended() {
+				return ast.TraverseSkip
+			}
+
+			loc := node.Location()
+			if loc == nil || !loc.SpanIsWithin(span) {
+				return ast.TraverseSkip
+			}
+
+			if narrowest == nil {
+				narrowest = node
+				return ast.TraverseContinue
+			}
+
+			if node.Location().ByteCount() < narrowest.Location().ByteCount() {
+				narrowest = node
+			}
+
+			return ast.TraverseContinue
+		},
+		nil,
+	)
+	return narrowest
+}
+
+func narrowestMacroNodeAtOffset(root ast.Node, offset int) ast.Node {
+	var narrowest ast.Node
+	ast.Traverse(
+		root,
+		func(node, parent ast.Node) ast.TraverseOption {
+			if stmt, ok := node.(ast.StatementNode); ok && stmt.Prepended() {
+				return ast.TraverseSkip
+			}
+
+			loc := node.Location()
+			if loc == nil || !loc.ByteIsWithin(offset) {
+				return ast.TraverseSkip
+			}
+
+			switch node.(type) {
+			case *ast.MacroCallNode, *ast.ReceiverlessMacroCallNode, *ast.ScopedMacroCallNode:
+			default:
+				return ast.TraverseContinue
+			}
+
+			if narrowest == nil {
+				narrowest = node
+				return ast.TraverseContinue
+			}
+
+			if node.Location().ByteCount() < narrowest.Location().ByteCount() {
+				narrowest = node
+			}
+
+			return ast.TraverseContinue
+		},
+		nil,
+	)
+	return narrowest
+}
+
 func narrowestNodeAtOffset(root ast.Node, offset int) ast.Node {
 	var narrowest ast.Node
 	ast.Traverse(
@@ -156,7 +234,7 @@ func narrowestNodeAtOffset(root ast.Node, offset int) ast.Node {
 				return ast.TraverseContinue
 			}
 
-			if node.Location().ByteCount() <= narrowest.Location().ByteCount() {
+			if node.Location().ByteCount() < narrowest.Location().ByteCount() {
 				narrowest = node
 			}
 

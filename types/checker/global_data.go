@@ -13,11 +13,12 @@ const (
 // a particular program.
 type GlobalData struct {
 	ASTCache ASTCache // stores the ASTs of parsed source code files
-	state    ds.MutexBox[State]
+	state    *ds.MutexBox[State]
 }
 
 func NewGlobalData(astCache ASTCache) *GlobalData {
 	return &GlobalData{
 		ASTCache: astCache,
+		state:    ds.NewMutexBox(SuccessState),
 	}
 }
