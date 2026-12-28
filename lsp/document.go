@@ -75,32 +75,7 @@ fileGroupLoop:
 			break fileGroupLoop
 		}
 
-		var narrowestTypedNode ast.Node
-		ast.Traverse(
-			typedNode,
-			func(node, parent ast.Node) ast.TraverseOption {
-				if stmt, ok := node.(ast.StatementNode); ok && stmt.Prepended() {
-					return ast.TraverseSkip
-				}
-
-				loc := node.Location()
-				if loc == nil || offset < loc.StartPos.ByteOffset || offset-1 > loc.EndPos.ByteOffset {
-					return ast.TraverseSkip
-				}
-
-				if narrowestTypedNode == nil {
-					narrowestTypedNode = node
-					return ast.TraverseContinue
-				}
-
-				if node.Location().ByteCount() <= narrowestTypedNode.Location().ByteCount() {
-					narrowestTypedNode = node
-				}
-
-				return ast.TraverseContinue
-			},
-			nil,
-		)
+		narrowestTypedNode := narrowestNodeAtOffset(typedNode, offset)
 
 		if narrowestTypedNode != nil && nodeTypeIsHoverable(narrowestTypedNode) {
 			typ := fileGroup.checker.TypeOf(narrowestTypedNode)
@@ -142,6 +117,36 @@ fileGroupLoop:
 		Result:  hover,
 	}
 	l.addWriteMessageTask(response)
+}
+
+func narrowestNodeAtOffset(root ast.Node, offset int) ast.Node {
+	var narrowest ast.Node
+	ast.Traverse(
+		root,
+		func(node, parent ast.Node) ast.TraverseOption {
+			if stmt, ok := node.(ast.StatementNode); ok && stmt.Prepended() {
+				return ast.TraverseSkip
+			}
+
+			loc := node.Location()
+			if loc == nil || !loc.ByteIsWithin(offset) {
+				return ast.TraverseSkip
+			}
+
+			if narrowest == nil {
+				narrowest = node
+				return ast.TraverseContinue
+			}
+
+			if node.Location().ByteCount() <= narrowest.Location().ByteCount() {
+				narrowest = node
+			}
+
+			return ast.TraverseContinue
+		},
+		nil,
+	)
+	return narrowest
 }
 
 func nodeTypeIsHoverable(node ast.Node) bool {
