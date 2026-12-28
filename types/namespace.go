@@ -958,6 +958,10 @@ func (i *InstanceVariable) DocComment() string {
 	return i.docComment
 }
 
+func (i *InstanceVariable) IdentifierDocComment() string {
+	return i.docComment
+}
+
 func (i *InstanceVariable) DeclarationFile() string {
 	return i.declarationFile
 }

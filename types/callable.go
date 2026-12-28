@@ -113,6 +113,10 @@ func (c *Callable) DocComment() string {
 	return ""
 }
 
+func (c *Callable) IdentifierDocComment() string {
+	return ""
+}
+
 func (c *Callable) SetDocComment(string) {
 	panic("cannot set doc comment on callables")
 }

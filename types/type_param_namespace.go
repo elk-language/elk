@@ -103,6 +103,10 @@ func (t *TypeParamNamespace) DocComment() string {
 	return t.docComment
 }
 
+func (t *TypeParamNamespace) IdentifierDocComment() string {
+	return t.docComment
+}
+
 func (t *TypeParamNamespace) SetDocComment(string) {
 	panic("cannot set doc comment on type param namespace")
 }

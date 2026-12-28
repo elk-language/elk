@@ -74,6 +74,10 @@ func (c *Constant) DocComment() string {
 	return c.docComment
 }
 
+func (c *Constant) IdentifierDocComment() string {
+	return c.docComment
+}
+
 func (c *Constant) AllUseFiles() iter.Seq[string] {
 	return c.useFiles.All()
 }
@@ -147,6 +151,10 @@ func (c *NamespaceBase) AddUseFile(decl string) {
 }
 
 func (c *NamespaceBase) DocComment() string {
+	return c.docComment
+}
+
+func (c *NamespaceBase) IdentifierDocComment() string {
 	return c.docComment
 }
 

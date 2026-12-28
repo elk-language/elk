@@ -10,7 +10,7 @@ import (
 type Identifier interface {
 	FullName() string
 	IdentifierName() string
-	DocComment() string
+	IdentifierDocComment() string
 	InspectIdentifierSignature() string
 }
 

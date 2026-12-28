@@ -124,6 +124,10 @@ func (p *Parameter) DocComment() string {
 	return p.docComment
 }
 
+func (p *Parameter) IdentifierDocComment() string {
+	return p.docComment
+}
+
 func (p *Parameter) Declaration() *position.Location {
 	return p.declaration
 }
@@ -434,6 +438,43 @@ func (m *Method) IdentifierName() string {
 
 func (m *Method) DocComment() string {
 	return m.docComment
+}
+
+func (m *Method) IdentifierDocComment() string {
+	var buf strings.Builder
+
+	if m.docComment != "" {
+		buf.WriteString(m.docComment)
+	}
+
+	if len(m.Params) > 0 {
+		buf.WriteString("\n\nParameters:")
+		for _, param := range m.Params {
+			buf.WriteString("\n - `")
+			buf.WriteString(Inspect(param))
+			buf.WriteString("`")
+			if param.docComment != "" {
+				buf.WriteString(" - ")
+				buf.WriteString(param.docComment)
+			}
+		}
+	}
+
+	if !IsVoid(m.ReturnType) {
+		buf.WriteString("\n\nReturns: ")
+		buf.WriteString("`")
+		buf.WriteString(Inspect(m.ReturnType))
+		buf.WriteString("`")
+	}
+
+	if !IsNever(m.ThrowType) {
+		buf.WriteString("\n\nThrows: ")
+		buf.WriteString("`")
+		buf.WriteString(Inspect(m.ThrowType))
+		buf.WriteString("`")
+	}
+
+	return buf.String()
 }
 
 func (m *Method) Location() *position.Location {

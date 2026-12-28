@@ -641,7 +641,7 @@ type IdentifierInstance struct {
 func (id *IdentifierInstance) InspectMarkdown() string {
 	var buf strings.Builder
 
-	docComment := id.Identifier.DocComment()
+	docComment := id.Identifier.IdentifierDocComment()
 	if docComment != "" {
 		buf.WriteString(docComment)
 		buf.WriteString("\n\n")

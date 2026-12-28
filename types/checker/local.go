@@ -52,6 +52,10 @@ func (l *Local) DocComment() string {
 	return l.docComment
 }
 
+func (l *Local) IdentifierDocComment() string {
+	return l.docComment
+}
+
 func (l *Local) Declaration() *position.Location {
 	return l.declaration
 }
