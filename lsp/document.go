@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -14,6 +15,7 @@ import (
 	"github.com/elk-language/elk/lsp/schema"
 	"github.com/elk-language/elk/parser"
 	"github.com/elk-language/elk/parser/ast"
+	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/types/checker"
 )
 
@@ -34,22 +36,32 @@ func (l *lsp) handleTextDocumentHoverRequest(msg *schema.ReceivedMessage) {
 
 	var hover *schema.Hover
 	offset := l.lspPositionToByteOffset(position, file.Content)
+
+	l.logger.Info(
+		"parsed hover data",
+		"file", filename,
+		"lspLine", position.Line,
+		"lspCharacter", position.Character,
+		"byteOffset", offset,
+	)
+fileGroupLoop:
 	for _, fileGroup := range l.snapshotFileGroups() {
 		fileGroup.lock()
 
-		node, _ := fileGroup.astCache.Map.Get(filename)
-		if node == nil {
+		typedNode, _ := fileGroup.astCache.Map.Get(filename)
+		if typedNode == nil {
 			fileGroup.unlock()
 			continue
 		}
-		lspData := node.LSPData.(*checker.LSPData)
+		lspData := typedNode.LSPData.(*checker.LSPData)
 
+	identLoop:
 		for _, idInstance := range lspData.IdentifierIndex.All() {
 			if offset < idInstance.Span.StartPos.ByteOffset {
-				break
+				break identLoop
 			}
 			if offset > idInstance.Span.EndPos.ByteOffset {
-				continue
+				continue identLoop
 			}
 
 			hover = &schema.Hover{
@@ -59,7 +71,59 @@ func (l *lsp) handleTextDocumentHoverRequest(msg *schema.ReceivedMessage) {
 					Value: idInstance.InspectMarkdown(),
 				},
 			}
-			break
+			fileGroup.unlock()
+			break fileGroupLoop
+		}
+
+		var narrowestTypedNode ast.Node
+		ast.Traverse(
+			typedNode,
+			func(node, parent ast.Node) ast.TraverseOption {
+				if stmt, ok := node.(ast.StatementNode); ok && stmt.Prepended() {
+					return ast.TraverseSkip
+				}
+
+				loc := node.Location()
+				if loc == nil || offset < loc.StartPos.ByteOffset || offset-1 > loc.EndPos.ByteOffset {
+					return ast.TraverseSkip
+				}
+
+				if narrowestTypedNode == nil {
+					narrowestTypedNode = node
+					return ast.TraverseContinue
+				}
+
+				if node.Location().ByteCount() <= narrowestTypedNode.Location().ByteCount() {
+					narrowestTypedNode = node
+				}
+
+				return ast.TraverseContinue
+			},
+			nil,
+		)
+
+		if narrowestTypedNode != nil && nodeTypeIsHoverable(narrowestTypedNode) {
+			typ := fileGroup.checker.TypeOf(narrowestTypedNode)
+
+			if typ != nil && !types.IsVoid(typ) {
+				widerType := fileGroup.checker.ToNonLiteral(typ, true)
+				var buf strings.Builder
+				buf.WriteString("Type:\n")
+				buf.WriteString("```\n")
+				buf.WriteString(types.Inspect(typ))
+				if widerType != typ {
+					buf.WriteString(" <: ")
+					buf.WriteString(types.Inspect(widerType))
+				}
+				buf.WriteString("\n```")
+				hover = &schema.Hover{
+					Range: l.spanToLSP(narrowestTypedNode.Span(), file),
+					Contents: schema.MarkupContent{
+						Kind:  schema.MarkupKindEnum.Markdown,
+						Value: buf.String(),
+					},
+				}
+			}
 		}
 
 		fileGroup.unlock()
@@ -67,13 +131,29 @@ func (l *lsp) handleTextDocumentHoverRequest(msg *schema.ReceivedMessage) {
 
 	file.Unlock()
 
-	l.logger.Info("hover response", "hover", fmt.Sprint(hover))
+	l.logger.Info(
+		"hover response",
+		"filename", filename,
+		"hover", fmt.Sprint(hover),
+	)
 	response := &schema.TextDocumentHoverResponse{
 		JSONRPC: "2.0",
 		ID:      msg.Base.ID,
 		Result:  hover,
 	}
 	l.addWriteMessageTask(response)
+}
+
+func nodeTypeIsHoverable(node ast.Node) bool {
+	switch node.(type) {
+	case *ast.StructDeclarationNode, *ast.ModuleDeclarationNode, *ast.ClassDeclarationNode,
+		*ast.InterfaceDeclarationNode, *ast.MixinDeclarationNode, *ast.MethodDefinitionNode,
+		*ast.MethodSignatureDefinitionNode, *ast.AliasDeclarationNode, *ast.AliasDeclarationEntry,
+		*ast.MacroDefinitionNode, *ast.TypeDefinitionNode, *ast.GenericTypeDefinitionNode:
+		return false
+	default:
+		return true
+	}
 }
 
 func (l *lsp) handleDocumentDidOpenNotification(msg *schema.ReceivedMessage) {
