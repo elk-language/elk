@@ -42,6 +42,10 @@ func (c *ASTCache) GetAST(sourceName string) *ast.ProgramNode {
 }
 
 func (c *ASTCache) GetASTParse(sourceName string) (*ast.ProgramNode, bool, error) {
+	c.fileGroup.lock()
+	c.fileGroup.files.Add(sourceName)
+	c.fileGroup.unlock()
+
 	c.Map.Lock()
 	defer c.Map.Unlock()
 
@@ -56,10 +60,6 @@ func (c *ASTCache) GetASTParse(sourceName string) (*ast.ProgramNode, bool, error
 	}
 
 	nodeCopy := ast.DeepCopyGeneric(node)
-	c.fileGroup.lock()
-	defer c.fileGroup.unlock()
-
-	c.fileGroup.files.Add(sourceName)
 	c.Map.SetUnsafe(sourceName, nodeCopy)
 
 	return nodeCopy, true, err
