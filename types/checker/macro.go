@@ -791,6 +791,8 @@ func (c *Checker) checkMacroArguments(
 			switch val := namedArg.Value.(type) {
 			case *ast.MacroArgumentNode:
 				namedArgValue = val.Expression
+			default:
+				namedArgValue = val
 			}
 			namedArgType := c.MacroTypeOf(namedArgValue)
 			checkedPositionalArguments = append(checkedPositionalArguments, namedArgValue)
@@ -854,6 +856,8 @@ func (c *Checker) checkMacroArguments(
 				switch val := namedArg.Value.(type) {
 				case *ast.MacroArgumentNode:
 					namedArgValue = val.Expression
+				default:
+					namedArgValue = val
 				}
 
 				namedRestArgs.Elements = append(
