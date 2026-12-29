@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/go-prompt"
 	pstrings "github.com/elk-language/go-prompt/strings"
@@ -17,11 +18,11 @@ type Token struct {
 	loc   *position.Location
 }
 
-func (t *Token) Splice(loc *position.Location, unquote bool) *Token {
+func (t *Token) Splice(loc *position.Location, flags bitfield.BitField8) *Token {
 	return &Token{
 		Type:  t.Type,
 		Value: t.Value,
-		loc:   position.SpliceLocation(loc, t.loc, unquote),
+		loc:   position.SpliceLocation(loc, t.loc, flags),
 	}
 }
 

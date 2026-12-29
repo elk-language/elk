@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -16,11 +17,17 @@ type IncludeExpressionNode struct {
 	Constants []ComplexConstantNode
 }
 
-func (n *IncludeExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &IncludeExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Constants:     SpliceSlice(n.Constants, loc, args, unquote),
-	}
+func (n *IncludeExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &IncludeExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Constants:     SpliceSlice(n.Constants, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *IncludeExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/compiler"
 	"github.com/elk-language/elk/concurrent"
 	"github.com/elk-language/elk/ds"
@@ -102,7 +103,7 @@ func (c *Checker) expandTopLevelMacroAppendExpressions(body []ast.StatementNode,
 		}
 
 		macroAppend.used = true
-		exprLoc := position.SpliceLocation(loc, macroAppend.loc, false)
+		exprLoc := position.SpliceLocation(loc, macroAppend.loc, bitfield.BitField8{})
 		expr := ast.Splice(macroAppend.expression, exprLoc, nil).(ast.ExpressionNode)
 		statement := ast.NewExpressionStatementNode(
 			expr.Location(),
@@ -216,6 +217,12 @@ func (c *Checker) expandTopLevelMacrosInExpression(expr ast.ExpressionNode) ast.
 	switch expr := expr.(type) {
 	case *ast.UsingExpressionNode:
 		c.checkUsingExpressionForMacros(expr)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.expandTopLevelMacrosInExpression(expr.Expression)
 	case *ast.MacroBoundaryNode:
 		prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
 		c.flags.SetFlag(inExpandedMacroFlag)
@@ -489,6 +496,7 @@ func (c *Checker) expandMacro(macro *types.Method, kind ast.MacroKind, posArgs [
 		case *ast.UndefinedLiteralNode:
 			runtimeArgs = append(runtimeArgs, value.Undefined)
 		default:
+			c.setMacroArgumentFlagInNodeLocation(arg)
 			runtimeArgs = append(runtimeArgs, value.Ref(arg))
 		}
 	}
@@ -576,6 +584,22 @@ func (c *Checker) expandMacro(macro *types.Method, kind ast.MacroKind, posArgs [
 	return resultNode
 }
 
+func (c *Checker) setMacroArgumentFlagInNodeLocation(node ast.ExpressionNode) {
+	if c.flags.HasFlag(inExpandedMacroFlag) {
+		return
+	}
+
+	ast.Traverse(
+		node,
+		func(node, parent ast.Node) ast.TraverseOption {
+			node.Location().Flags.SetFlag(position.LocationMacroArgumentFlag)
+
+			return ast.TraverseContinue
+		},
+		nil,
+	)
+}
+
 func (c *Checker) checkMacroArguments(
 	method *types.Method,
 	positionalArguments []ast.ExpressionNode,
@@ -609,6 +633,11 @@ func (c *Checker) checkMacroArguments(
 	// check all positional arguments before the rest parameter
 	for ; currentParamIndex < len(positionalArguments); currentParamIndex++ {
 		posArg := positionalArguments[currentParamIndex]
+		switch parg := posArg.(type) {
+		case *ast.MacroArgumentNode:
+			posArg = parg.Expression
+		}
+
 		if currentParamIndex == positionalRestParamIndex {
 			break
 		}
@@ -662,6 +691,10 @@ func (c *Checker) checkMacroArguments(
 		// check rest arguments
 		for ; currentArgIndex < min(argCount-method.PostParamCount, len(positionalArguments)); currentArgIndex++ {
 			posArg := positionalArguments[currentArgIndex]
+			switch parg := posArg.(type) {
+			case *ast.MacroArgumentNode:
+				posArg = parg.Expression
+			}
 			posArgType := c.MacroTypeOf(posArg)
 			restPositionalArguments.Elements = append(restPositionalArguments.Elements, posArg)
 			if !c.isSubtype(posArgType, posRestParam.Type, posArg.Location()) {
@@ -683,6 +716,10 @@ func (c *Checker) checkMacroArguments(
 		// check post arguments
 		for ; currentArgIndex < len(positionalArguments); currentArgIndex++ {
 			posArg := positionalArguments[currentArgIndex]
+			switch parg := posArg.(type) {
+			case *ast.MacroArgumentNode:
+				posArg = parg.Expression
+			}
 			currentParamIndex++
 			param := method.Params[currentParamIndex]
 
@@ -750,8 +787,13 @@ func (c *Checker) checkMacroArguments(
 			found = true
 			definedNamedArgumentsSlice[namedArgIndex] = true
 
-			namedArgType := c.MacroTypeOf(namedArg.Value)
-			checkedPositionalArguments = append(checkedPositionalArguments, namedArg.Value)
+			var namedArgValue ast.ExpressionNode
+			switch val := namedArg.Value.(type) {
+			case *ast.MacroArgumentNode:
+				namedArgValue = val.Expression
+			}
+			namedArgType := c.MacroTypeOf(namedArgValue)
+			checkedPositionalArguments = append(checkedPositionalArguments, namedArgValue)
 			if !c.isSubtype(namedArgType, param.Type, namedArg.Location()) {
 				c.addFailure(
 					fmt.Sprintf(
@@ -808,15 +850,21 @@ func (c *Checker) checkMacroArguments(
 			namedArgI := namedArguments[i]
 			switch namedArg := namedArgI.(type) {
 			case *ast.NamedCallArgumentNode:
+				var namedArgValue ast.ExpressionNode
+				switch val := namedArg.Value.(type) {
+				case *ast.MacroArgumentNode:
+					namedArgValue = val.Expression
+				}
+
 				namedRestArgs.Elements = append(
 					namedRestArgs.Elements,
 					ast.NewSymbolKeyValueExpressionNode(
 						namedArg.Location(),
 						namedArg.Name,
-						namedArg.Value,
+						namedArgValue,
 					),
 				)
-				namedArgType := c.MacroTypeOf(namedArg.Value)
+				namedArgType := c.MacroTypeOf(namedArgValue)
 				c.checkNamedRestArgumentType(
 					method.Name.String(),
 					namedArgType,

@@ -10,6 +10,7 @@ type PatternNode interface {
 }
 
 func (*InvalidNode) patternNode()                    {}
+func (*MacroArgumentNode) patternNode()              {}
 func (*MacroNameNode) patternNode()                  {}
 func (*UnhygienicNode) patternNode()                 {}
 func (*MustPatternNode) patternNode()                {}
@@ -84,6 +85,8 @@ func anyPatternDeclaresVariables(patterns []PatternNode) bool {
 
 func PatternDeclaresVariables(pattern PatternNode) bool {
 	switch pat := pattern.(type) {
+	case *MacroArgumentNode:
+		return PatternDeclaresVariables(pat.Expression.(PatternNode))
 	case *PublicIdentifierNode, *PrivateIdentifierNode, *AsPatternNode:
 		return true
 	case *BinaryPatternNode:
@@ -112,11 +115,7 @@ func PatternDeclaresVariables(pattern PatternNode) bool {
 	case *UnquoteNode:
 		return true
 	case *RestPatternNode:
-		switch pat.Identifier.(type) {
-		case *PrivateIdentifierNode, *PublicIdentifierNode:
-			return true
-		}
-		return false
+		return PatternDeclaresVariables(pat.Identifier)
 	default:
 		return false
 	}

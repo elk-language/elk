@@ -125,57 +125,72 @@ func (c *Checker) checkSignatures(methodSignatures *[]signatureCheckEntry) {
 // Gathers all declarations of methods, constants and instance variables
 func (c *Checker) hoistMethodDefinitions(statements []ast.StatementNode) {
 	for _, statement := range statements {
-		stmt, ok := statement.(*ast.ExpressionStatementNode)
-		if !ok {
-			continue
-		}
-
-		expression := stmt.Expression
-
-		switch expr := expression.(type) {
-		case *ast.UsingExpressionNode:
-			c.checkUsingExpressionForMethods(expr)
-		case *ast.MacroBoundaryNode:
-			prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
-			c.flags.SetFlag(inExpandedMacroFlag)
-
-			c.hoistMethodDefinitions(expr.Body)
-
-			c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
-		case *ast.ConstantDeclarationNode:
-			c.hoistConstantDeclaration(expr)
-		case *ast.AliasDeclarationNode:
-			c.hoistAliasDeclaration(expr)
-		case *ast.MethodDefinitionNode:
-			c.hoistMethodDefinition(expr)
-		case *ast.MethodSignatureDefinitionNode:
-			c.hoistMethodSignatureDefinition(expr)
-		case *ast.InitDefinitionNode:
-			stmt.Expression = c.hoistInitDefinition(expr)
-		case *ast.InstanceVariableDeclarationNode:
-			c.hoistInstanceVariableDeclaration(expr)
-		case *ast.InstanceValueDeclarationNode:
-			c.hoistInstanceValueDeclaration(expr)
-		case *ast.GetterDeclarationNode:
-			c.hoistGetterDeclaration(expr)
-		case *ast.SetterDeclarationNode:
-			c.hoistSetterDeclaration(expr)
-		case *ast.AttrDeclarationNode:
-			c.hoistAttrDeclaration(expr)
-		case *ast.ModuleDeclarationNode:
-			c.hoistMethodDefinitionsWithinModule(expr)
-		case *ast.ClassDeclarationNode:
-			c.hoistMethodDefinitionsWithinClass(expr)
-		case *ast.MixinDeclarationNode:
-			c.hoistMethodDefinitionsWithinMixin(expr)
-		case *ast.InterfaceDeclarationNode:
-			c.hoistMethodDefinitionsWithinInterface(expr)
-		case *ast.SingletonBlockExpressionNode:
-			c.hoistMethodDefinitionsWithinSingleton(expr)
-		case *ast.ExtendWhereBlockExpressionNode:
-			c.hoistMethodDefinitionsWithinExtendWhere(expr)
-		}
+		c.hoistMethodDefinitionsInStatement(statement)
 	}
+}
+
+func (c *Checker) hoistMethodDefinitionsInStatement(statement ast.StatementNode) {
+	stmt, ok := statement.(*ast.ExpressionStatementNode)
+	if !ok {
+		return
+	}
+
+	stmt.Expression = c.hoistMethodDefinitionsInExpression(stmt.Expression)
+}
+
+func (c *Checker) hoistMethodDefinitionsInExpression(expression ast.ExpressionNode) ast.ExpressionNode {
+	switch expr := expression.(type) {
+	case *ast.UsingExpressionNode:
+		c.checkUsingExpressionForMethods(expr)
+	case *ast.MacroBoundaryNode:
+		prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+		c.flags.SetFlag(inExpandedMacroFlag)
+
+		c.hoistMethodDefinitions(expr.Body)
+
+		c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+
+		c.hoistMethodDefinitionsInExpression(expr.Expression)
+
+		c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+	case *ast.ConstantDeclarationNode:
+		c.hoistConstantDeclaration(expr)
+	case *ast.AliasDeclarationNode:
+		c.hoistAliasDeclaration(expr)
+	case *ast.MethodDefinitionNode:
+		c.hoistMethodDefinition(expr)
+	case *ast.MethodSignatureDefinitionNode:
+		c.hoistMethodSignatureDefinition(expr)
+	case *ast.InitDefinitionNode:
+		return c.hoistInitDefinition(expr)
+	case *ast.InstanceVariableDeclarationNode:
+		c.hoistInstanceVariableDeclaration(expr)
+	case *ast.InstanceValueDeclarationNode:
+		c.hoistInstanceValueDeclaration(expr)
+	case *ast.GetterDeclarationNode:
+		c.hoistGetterDeclaration(expr)
+	case *ast.SetterDeclarationNode:
+		c.hoistSetterDeclaration(expr)
+	case *ast.AttrDeclarationNode:
+		c.hoistAttrDeclaration(expr)
+	case *ast.ModuleDeclarationNode:
+		c.hoistMethodDefinitionsWithinModule(expr)
+	case *ast.ClassDeclarationNode:
+		c.hoistMethodDefinitionsWithinClass(expr)
+	case *ast.MixinDeclarationNode:
+		c.hoistMethodDefinitionsWithinMixin(expr)
+	case *ast.InterfaceDeclarationNode:
+		c.hoistMethodDefinitionsWithinInterface(expr)
+	case *ast.SingletonBlockExpressionNode:
+		c.hoistMethodDefinitionsWithinSingleton(expr)
+	case *ast.ExtendWhereBlockExpressionNode:
+		c.hoistMethodDefinitionsWithinExtendWhere(expr)
+	}
+
+	return expression
 }
 
 func (c *Checker) hoistInitDefinition(initNode *ast.InitDefinitionNode) *ast.MethodDefinitionNode {

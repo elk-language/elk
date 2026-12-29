@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -34,8 +35,9 @@ type UnquoteOrInvalidNode interface {
 	unquote()
 }
 
-func (n *UnquoteNode) unquote() {}
-func (n *InvalidNode) unquote() {}
+func (n *UnquoteNode) unquote()       {}
+func (n *InvalidNode) unquote()       {}
+func (n *MacroArgumentNode) unquote() {}
 
 // Represents an unquoted piece of AST inside of a quote
 type UnquoteNode struct {
@@ -74,29 +76,35 @@ func (n *UnquoteNode) MacroType(env *types.GlobalEnvironment) types.Type {
 	return types.NameToType("Std::Elk::AST::UnquoteNode", env)
 }
 
-func (n *UnquoteNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	if args == nil {
-		return &UnquoteNode{
-			loc:        n.loc,
-			Kind:       n.Kind,
-			Expression: n.Expression.splice(loc, args, unquote).(ExpressionNode),
-		}
-	}
+func (n *UnquoteNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			if args == nil {
+				return &UnquoteNode{
+					loc:        n.loc,
+					Kind:       n.Kind,
+					Expression: n.Expression.splice(loc, args, newFlags).(ExpressionNode),
+				}
+			}
 
-	if len(*args) == 0 {
-		panic("too few arguments for splicing AST nodes")
-	}
+			if len(*args) == 0 {
+				panic("too few arguments for splicing AST nodes")
+			}
 
-	arg := (*args)[0]
-	*args = (*args)[1:]
+			arg := (*args)[0]
+			*args = (*args)[1:]
 
-	var targetLoc *position.Location
-	if loc != nil && loc != position.ZeroLocation {
-		targetLoc = loc.Copy()
-		targetLoc.Parent = n.loc
-	}
+			var targetLoc *position.Location
+			if loc != nil && loc != position.ZeroLocation {
+				targetLoc = loc.Copy()
+				targetLoc.Parent = n.loc
+			}
 
-	return arg.splice(targetLoc, nil, true)
+			return arg.splice(targetLoc, nil, bitfield.BitField8FromBitFlag(position.SpliceWithinUnquoteFlag))
+		},
+	)
 }
 
 // Check if this node equals another node.

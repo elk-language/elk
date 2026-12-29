@@ -21,9 +21,6 @@ func (l *lsp) publishDiagnostics() {
 }
 
 func (l *lsp) publishDiagnosticsForFile(file *File) {
-	file.Lock()
-	defer file.Unlock()
-
 	diagnosticSet := ds.NewOrderedHashSet[*diagnostic.Diagnostic](5)
 	for _, fileGroup := range l.snapshotFileGroups() {
 		fileGroup.lock()
@@ -39,6 +36,9 @@ func (l *lsp) publishDiagnosticsForFile(file *File) {
 		}
 		fileGroup.unlock()
 	}
+
+	file.Lock()
+	defer file.Unlock()
 
 	if file.Version == -1 && diagnosticSet.Len() == 0 {
 		return

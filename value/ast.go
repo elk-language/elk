@@ -127,6 +127,7 @@ var AsExpressionNodeClass *Class                  // Std::Elk::AST::AsExpression
 var BoxOfExpressionNodeClass *Class               // Std::Elk::AST::BoxOfExpressionNode
 var DoExpressionNodeClass *Class                  // Std::Elk::AST::DoExpressionNode
 var MacroBoundaryNodeClass *Class                 // Std::Elk::AST::MacroBoundaryNode
+var MacroArgumentNodeClass *Class                 // Std::Elk::AST::MacroArgumentNode
 var UnhygienicNodeClass *Class                    // Std::Elk::AST::UnhygienicNode
 var QuoteExpressionNodeClass *Class               // Std::Elk::AST::QuoteExpressionNode
 var UnquoteNodeClass *Class                       // Std::Elk::AST::UnquoteNode
@@ -822,6 +823,29 @@ func initElkAST() {
 	MacroBoundaryNodeClass.IncludeMixin(LiteralPatternNodeMixin)
 	MacroBoundaryNodeClass.IncludeMixin(TypeNodeMixin)
 	ElkASTModule.AddConstantString("MacroBoundaryNode", Ref(MacroBoundaryNodeClass))
+
+	MacroArgumentNodeClass = NewClassWithOptions(ClassWithConstructor(UndefinedConstructor))
+	MacroArgumentNodeClass.IncludeMixin(ExpressionNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(ParameterNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(TypeNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(LiteralPatternNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(SymbolLiteralNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(UsingEntryNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(UsingSubentryNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(ComplexConstantNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(ConstantNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(NamedArgumentNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(WordCollectionContentNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(SymbolCollectionContentNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(IntCollectionContentNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(IdentifierNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(RegexLiteralContentNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(RegexLiteralNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(StringLiteralContentNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(StringLiteralNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(SimpleStringLiteralNodeMixin)
+	MacroArgumentNodeClass.IncludeMixin(TypeParameterNodeMixin)
+	ElkASTModule.AddConstantString("MacroArgumentNode", Ref(MacroArgumentNodeClass))
 
 	UnhygienicNodeClass = NewClassWithOptions(ClassWithConstructor(UndefinedConstructor))
 	UnhygienicNodeClass.IncludeMixin(LiteralPatternNodeMixin)

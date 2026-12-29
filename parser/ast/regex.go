@@ -21,6 +21,7 @@ type RegexLiteralContentNode interface {
 }
 
 func (*InvalidNode) regexLiteralContentNode()                    {}
+func (*MacroArgumentNode) regexLiteralContentNode()              {}
 func (*RegexInterpolationNode) regexLiteralContentNode()         {}
 func (*RegexLiteralContentSectionNode) regexLiteralContentNode() {}
 
@@ -33,6 +34,7 @@ type RegexLiteralNode interface {
 }
 
 func (*InvalidNode) regexLiteralNode()                    {}
+func (*MacroArgumentNode) regexLiteralNode()              {}
 func (*UninterpolatedRegexLiteralNode) regexLiteralNode() {}
 func (*InterpolatedRegexLiteralNode) regexLiteralNode()   {}
 
@@ -43,12 +45,18 @@ type UninterpolatedRegexLiteralNode struct {
 	Flags   bitfield.BitField8
 }
 
-func (n *UninterpolatedRegexLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UninterpolatedRegexLiteralNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Content:  n.Content,
-		Flags:    n.Flags,
-	}
+func (n *UninterpolatedRegexLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UninterpolatedRegexLiteralNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Content:  n.Content,
+				Flags:    n.Flags,
+			}
+		},
+	)
 }
 
 func (n *UninterpolatedRegexLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -222,11 +230,17 @@ type RegexLiteralContentSectionNode struct {
 	Value string
 }
 
-func (n *RegexLiteralContentSectionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &RegexLiteralContentSectionNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Value:    n.Value,
-	}
+func (n *RegexLiteralContentSectionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &RegexLiteralContentSectionNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Value:    n.Value,
+			}
+		},
+	)
 }
 
 func (n *RegexLiteralContentSectionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -313,11 +327,17 @@ type RegexInterpolationNode struct {
 	Expression ExpressionNode
 }
 
-func (n *RegexInterpolationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &RegexInterpolationNode{
-		NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Expression: n.Expression.splice(loc, args, unquote).(ExpressionNode),
-	}
+func (n *RegexInterpolationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &RegexInterpolationNode{
+				NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Expression: n.Expression.splice(loc, args, newFlags).(ExpressionNode),
+			}
+		},
+	)
 }
 
 func (n *RegexInterpolationNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -427,12 +447,18 @@ type InterpolatedRegexLiteralNode struct {
 	Flags   bitfield.BitField8
 }
 
-func (n *InterpolatedRegexLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &InterpolatedRegexLiteralNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Content:  SpliceSlice(n.Content, loc, args, unquote),
-		Flags:    n.Flags,
-	}
+func (n *InterpolatedRegexLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &InterpolatedRegexLiteralNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Content:  SpliceSlice(n.Content, loc, args, newFlags),
+				Flags:    n.Flags,
+			}
+		},
+	)
 }
 
 func (n *InterpolatedRegexLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {

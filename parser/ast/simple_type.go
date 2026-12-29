@@ -3,6 +3,7 @@ package ast
 import (
 	"fmt"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value"
@@ -13,10 +14,16 @@ type BoolLiteralNode struct {
 	NodeBase
 }
 
-func (n *BoolLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &BoolLiteralNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-	}
+func (n *BoolLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &BoolLiteralNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+			}
+		},
+	)
 }
 
 func (n *BoolLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -102,10 +109,16 @@ type VoidTypeNode struct {
 	NodeBase
 }
 
-func (n *VoidTypeNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &VoidTypeNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-	}
+func (n *VoidTypeNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &VoidTypeNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+			}
+		},
+	)
 }
 
 func (n *VoidTypeNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -185,10 +198,16 @@ type NeverTypeNode struct {
 	NodeBase
 }
 
-func (n *NeverTypeNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &NeverTypeNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-	}
+func (n *NeverTypeNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &NeverTypeNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+			}
+		},
+	)
 }
 
 func (n *NeverTypeNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -272,10 +291,16 @@ type AnyTypeNode struct {
 	NodeBase
 }
 
-func (n *AnyTypeNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &AnyTypeNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-	}
+func (n *AnyTypeNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &AnyTypeNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+			}
+		},
+	)
 }
 
 func (n *AnyTypeNode) MacroType(env *types.GlobalEnvironment) types.Type {

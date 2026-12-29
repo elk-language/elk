@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -17,12 +18,18 @@ type InstanceMethodLookupNode struct {
 	Name     IdentifierNode
 }
 
-func (n *InstanceMethodLookupNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &InstanceMethodLookupNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Receiver:      n.Receiver.splice(loc, args, unquote).(ExpressionNode),
-		Name:          n.Name.splice(loc, args, unquote).(IdentifierNode),
-	}
+func (n *InstanceMethodLookupNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &InstanceMethodLookupNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Receiver:      n.Receiver.splice(loc, args, newFlags).(ExpressionNode),
+				Name:          n.Name.splice(loc, args, newFlags).(IdentifierNode),
+			}
+		},
+	)
 }
 
 func (n *InstanceMethodLookupNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -161,12 +168,18 @@ func (n *MethodLookupNode) IsMacro() bool {
 	return ok
 }
 
-func (n *MethodLookupNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &MethodLookupNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Receiver:      n.Receiver.splice(loc, args, unquote).(ExpressionNode),
-		Name:          n.Name.splice(loc, args, unquote).(IdentifierNode),
-	}
+func (n *MethodLookupNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &MethodLookupNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Receiver:      n.Receiver.splice(loc, args, newFlags).(ExpressionNode),
+				Name:          n.Name.splice(loc, args, newFlags).(IdentifierNode),
+			}
+		},
+	)
 }
 
 func (n *MethodLookupNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -306,12 +319,18 @@ func (n *MethodLookupAsNode) IsMacro() bool {
 	return ok
 }
 
-func (n *MethodLookupAsNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &MethodLookupAsNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		MethodLookup:  n.MethodLookup.splice(loc, args, unquote).(*MethodLookupNode),
-		AsName:        n.AsName.splice(loc, args, unquote).(IdentifierNode),
-	}
+func (n *MethodLookupAsNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &MethodLookupAsNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				MethodLookup:  n.MethodLookup.splice(loc, args, newFlags).(*MethodLookupNode),
+				AsName:        n.AsName.splice(loc, args, newFlags).(IdentifierNode),
+			}
+		},
+	)
 }
 
 func (n *MethodLookupAsNode) MacroType(env *types.GlobalEnvironment) types.Type {

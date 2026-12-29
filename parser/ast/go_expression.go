@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -17,12 +18,18 @@ type GoExpressionNode struct {
 	Body     []StatementNode
 }
 
-func (n *GoExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &GoExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		HasDefer:      n.HasDefer,
-		Body:          SpliceSlice(n.Body, loc, args, unquote),
-	}
+func (n *GoExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &GoExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				HasDefer:      n.HasDefer,
+				Body:          SpliceSlice(n.Body, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *GoExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -18,19 +19,25 @@ type HashMapLiteralNode struct {
 	static   static
 }
 
-func (n *HashMapLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
-	var capacity ExpressionNode
+func (n *HashMapLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
+			var capacity ExpressionNode
 
-	if n.Capacity != nil {
-		capacity = n.Capacity.splice(loc, args, unquote).(ExpressionNode)
-	}
+			if n.Capacity != nil {
+				capacity = n.Capacity.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &HashMapLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-		Capacity:      capacity,
-	}
+			return &HashMapLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+				Capacity:      capacity,
+			}
+		},
+	)
 }
 
 func (n *HashMapLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -264,13 +271,19 @@ type HashRecordLiteralNode struct {
 	static   static
 }
 
-func (n *HashRecordLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
+func (n *HashRecordLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
 
-	return &HashRecordLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-	}
+			return &HashRecordLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+			}
+		},
+	)
 }
 
 func (n *HashRecordLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {

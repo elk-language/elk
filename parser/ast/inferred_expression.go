@@ -1,6 +1,7 @@
 package ast
 
 import (
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value"
@@ -17,8 +18,14 @@ func IsInferredExpressionNode(node Node) bool {
 	return ok
 }
 
-func (n InferredExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return InferredExpressionNode{}
+func (n InferredExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return InferredExpressionNode{}
+		},
+	)
 }
 
 func (n InferredExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

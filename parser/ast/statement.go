@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -35,12 +36,18 @@ type ExpressionStatementNode struct {
 	prepended  bool
 }
 
-func (n *ExpressionStatementNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &ExpressionStatementNode{
-		NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Expression: n.Expression.splice(loc, args, unquote).(ExpressionNode),
-		prepended:  n.prepended,
-	}
+func (n *ExpressionStatementNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &ExpressionStatementNode{
+				NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Expression: n.Expression.splice(loc, args, newFlags).(ExpressionNode),
+				prepended:  n.prepended,
+			}
+		},
+	)
 }
 
 func (n *ExpressionStatementNode) Prepended() bool {
@@ -160,11 +167,17 @@ type EmptyStatementNode struct {
 	prepended bool
 }
 
-func (n *EmptyStatementNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &EmptyStatementNode{
-		NodeBase:  NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		prepended: n.prepended,
-	}
+func (n *EmptyStatementNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &EmptyStatementNode{
+				NodeBase:  NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				prepended: n.prepended,
+			}
+		},
+	)
 }
 
 func (n *EmptyStatementNode) Prepended() bool {
@@ -257,13 +270,19 @@ type ImportStatementNode struct {
 	prepended bool
 }
 
-func (n *ImportStatementNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &ImportStatementNode{
-		NodeBase:  NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Path:      n.Path,
-		FsPaths:   n.FsPaths,
-		prepended: n.prepended,
-	}
+func (n *ImportStatementNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &ImportStatementNode{
+				NodeBase:  NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Path:      n.Path,
+				FsPaths:   n.FsPaths,
+				prepended: n.prepended,
+			}
+		},
+	)
 }
 
 func (n *ImportStatementNode) Prepended() bool {
@@ -372,12 +391,18 @@ type ParameterStatementNode struct {
 	prepended bool
 }
 
-func (n *ParameterStatementNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &ParameterStatementNode{
-		NodeBase:  NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Parameter: n.Parameter.splice(loc, args, unquote).(ParameterNode),
-		prepended: n.prepended,
-	}
+func (n *ParameterStatementNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &ParameterStatementNode{
+				NodeBase:  NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Parameter: n.Parameter.splice(loc, args, newFlags).(ParameterNode),
+				prepended: n.prepended,
+			}
+		},
+	)
 }
 
 func (n *ParameterStatementNode) Prepended() bool {
@@ -498,12 +523,18 @@ type TypeStatementNode struct {
 	prepended bool
 }
 
-func (n *TypeStatementNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &TypeStatementNode{
-		NodeBase:  NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		TypeNode:  n.TypeNode.splice(loc, args, unquote).(TypeNode),
-		prepended: n.prepended,
-	}
+func (n *TypeStatementNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &TypeStatementNode{
+				NodeBase:  NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				TypeNode:  n.TypeNode.splice(loc, args, newFlags).(TypeNode),
+				prepended: n.prepended,
+			}
+		},
+	)
 }
 
 func (n *TypeStatementNode) Prepended() bool {
@@ -616,12 +647,18 @@ type PatternStatementNode struct {
 	prepended bool
 }
 
-func (n *PatternStatementNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &PatternStatementNode{
-		NodeBase:  NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Pattern:   n.Pattern.splice(loc, args, unquote).(PatternNode),
-		prepended: n.prepended,
-	}
+func (n *PatternStatementNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &PatternStatementNode{
+				NodeBase:  NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Pattern:   n.Pattern.splice(loc, args, newFlags).(PatternNode),
+				prepended: n.prepended,
+			}
+		},
+	)
 }
 
 func (n *PatternStatementNode) Prepended() bool {

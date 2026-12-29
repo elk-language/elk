@@ -9,14 +9,15 @@ import (
 	"unicode/utf8"
 
 	"github.com/cespare/xxhash/v2"
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/ds"
 	"github.com/elk-language/elk/env"
 	"github.com/elk-language/elk/lexer/colorizer"
 	"github.com/fatih/color"
 )
 
-func SpliceLocation(target, current *Location, unqoute bool) *Location {
-	if unqoute {
+func SpliceLocation(target, current *Location, flags bitfield.BitField8) *Location {
+	if flags.HasFlag(SpliceWithinUnquoteFlag) {
 		return spliceLocationUnquote(target, current)
 	}
 
@@ -57,6 +58,15 @@ type LocationInterface interface {
 	SetLocation(*Location)
 }
 
+const (
+	LocationMacroArgumentFlag bitfield.BitFlag8 = 1 << iota
+)
+
+const (
+	SpliceWithinUnquoteFlag bitfield.BitFlag8 = 1 << iota
+	SpliceWithinMacroArgumentFlag
+)
+
 // Describes an arbitrary source position
 // in a particular file.
 // Lines and columns must be > 0.
@@ -64,6 +74,7 @@ type Location struct {
 	*Span
 	FilePath string
 	Parent   *Location
+	Flags    bitfield.BitField8
 }
 
 var _ ds.Hashable = &Location{}
@@ -167,6 +178,7 @@ func (l *Location) Copy() *Location {
 		Span:     l.Span,
 		FilePath: l.FilePath,
 		Parent:   l.Parent,
+		Flags:    l.Flags,
 	}
 }
 

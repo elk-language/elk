@@ -1,0 +1,39 @@
+module Std::Elk::AST
+  ##[
+    Wraps an expression that is an argument to a macro call.
+  ]##
+  sealed primitive class MacroArgumentNode
+    include LiteralPatternNode,
+            ParameterNode,
+            TypeNode,
+            UsingEntryNode,
+            UsingSubentryNode,
+            NamedArgumentNode,
+            ComplexConstantNode,
+            ConstantNode,
+            WordCollectionContentNode,
+            SymbolCollectionContentNode,
+            IntCollectionContentNode,
+            IdentifierNode,
+            RegexLiteralContentNode,
+            RegexLiteralNode,
+            StringLiteralContentNode,
+            StringLiteralNode,
+            SimpleStringLiteralNode,
+            SymbolLiteralNode,
+            TypeParameterNode
+
+    init(expression: ExpressionNode, location: FS::Location = loop; end); end
+    pure def expression: ExpressionNode; end
+    pure def location: FS::Location; end
+    pure def ==(other: any): bool; end
+    pure def =~(other: any): bool; end
+
+    pure def is_optional: bool; end
+    pure def is_normal: bool; end
+    pure def is_positional_rest: bool; end
+    pure def is_named_rest: bool; end
+
+    pure def value: String; end
+  end
+end

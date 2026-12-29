@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -16,11 +17,17 @@ type DoubleSplatExpressionNode struct {
 	Value ExpressionNode
 }
 
-func (n *DoubleSplatExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &DoubleSplatExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value.splice(loc, args, unquote).(ExpressionNode),
-	}
+func (n *DoubleSplatExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &DoubleSplatExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value.splice(loc, args, newFlags).(ExpressionNode),
+			}
+		},
+	)
 }
 
 func (n *DoubleSplatExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -138,11 +145,17 @@ type SplatExpressionNode struct {
 	Value ExpressionNode
 }
 
-func (n *SplatExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &SplatExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value.splice(loc, args, unquote).(ExpressionNode),
-	}
+func (n *SplatExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &SplatExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value.splice(loc, args, newFlags).(ExpressionNode),
+			}
+		},
+	)
 }
 
 func (n *SplatExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

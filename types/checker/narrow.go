@@ -60,6 +60,12 @@ func (c *Checker) narrowToType(node ast.ExpressionNode, typ types.Type) types.Ty
 		return c.narrowLocalToType(c.identifierToName(n.Name), c.TypeOf(n), typ)
 	case *ast.AssignmentExpressionNode:
 		return c.narrowAssignmentToType(n, typ)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.narrowToType(n.Expression, typ)
 	default:
 		return typ
 	}
@@ -69,11 +75,20 @@ func (c *Checker) narrowAssignmentToType(node *ast.AssignmentExpressionNode, typ
 	switch node.Op.Type {
 	case token.EQUAL_OP, token.COLON_EQUAL:
 		nodeType := c.TypeOf(node)
-		switch l := node.Left.(type) {
+		left := node.Left
+	leftSwitch:
+		switch l := left.(type) {
 		case *ast.PublicIdentifierNode:
 			return c.narrowLocalToType(l.Value, nodeType, typ)
 		case *ast.PrivateIdentifierNode:
 			return c.narrowLocalToType(l.Value, nodeType, typ)
+		case *ast.MacroArgumentNode:
+			prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+			c.flags.SetFlag(inMacroArgumentFlag)
+			defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+			left = l.Expression
+			goto leftSwitch
 		}
 		return typ
 	}
@@ -108,6 +123,8 @@ func (c *Checker) narrowExcludeType(node ast.ExpressionNode, typ types.Type) {
 		c.narrowLocalExcludeType(c.identifierToName(n.Name), c.TypeOf(n), typ)
 	case *ast.AssignmentExpressionNode:
 		c.narrowAssignmentExcludeType(n, typ)
+	case *ast.MacroArgumentNode:
+		c.narrowExcludeType(n.Expression, typ)
 	}
 }
 
@@ -115,11 +132,20 @@ func (c *Checker) narrowAssignmentExcludeType(node *ast.AssignmentExpressionNode
 	switch node.Op.Type {
 	case token.EQUAL_OP, token.COLON_EQUAL:
 		nodeType := c.TypeOf(node)
-		switch l := node.Left.(type) {
+		left := node.Left
+	leftSwitch:
+		switch l := left.(type) {
 		case *ast.PublicIdentifierNode:
 			c.narrowLocalExcludeType(l.Value, nodeType, typ)
 		case *ast.PrivateIdentifierNode:
 			c.narrowLocalExcludeType(l.Value, nodeType, typ)
+		case *ast.MacroArgumentNode:
+			prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+			c.flags.SetFlag(inMacroArgumentFlag)
+			defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+			left = l.Expression
+			goto leftSwitch
 		}
 		return
 	}
@@ -162,6 +188,8 @@ func (c *Checker) narrowCondition(node ast.ExpressionNode, assume assumption) {
 		c.narrowLocal(c.identifierToName(n.Name), c.TypeOf(n), assume)
 	case *ast.AssignmentExpressionNode:
 		c.narrowAssignment(n, assume)
+	case *ast.MacroArgumentNode:
+		c.narrowCondition(n.Expression, assume)
 	}
 }
 
@@ -178,11 +206,20 @@ func (c *Checker) narrowAssignment(node *ast.AssignmentExpressionNode, assume as
 	switch node.Op.Type {
 	case token.EQUAL_OP, token.COLON_EQUAL:
 		nodeType := c.TypeOf(node)
-		switch l := node.Left.(type) {
+		left := node.Left
+	leftSwitch:
+		switch l := left.(type) {
 		case *ast.PublicIdentifierNode:
 			c.narrowLocal(l.Value, nodeType, assume)
 		case *ast.PrivateIdentifierNode:
 			c.narrowLocal(l.Value, nodeType, assume)
+		case *ast.MacroArgumentNode:
+			prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+			c.flags.SetFlag(inMacroArgumentFlag)
+			defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+			left = l.Expression
+			goto leftSwitch
 		}
 		return
 	}
@@ -363,11 +400,19 @@ func (c *Checker) narrowEqual(node *ast.BinaryExpressionNode, assume assumption)
 
 func (c *Checker) narrowToIntersectWith(node ast.ExpressionNode, typ types.Type) {
 	var localName string
+nodeSwitch:
 	switch n := node.(type) {
 	case *ast.PublicIdentifierNode:
 		localName = n.Value
 	case *ast.PrivateIdentifierNode:
 		localName = n.Value
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		node = n.Expression
+		goto nodeSwitch
 	default:
 		return
 	}
@@ -386,11 +431,19 @@ func (c *Checker) narrowToIntersectWith(node ast.ExpressionNode, typ types.Type)
 
 func (c *Checker) narrowIsA(left, right ast.ExpressionNode, assume assumption) {
 	var localName string
+leftSwitch:
 	switch l := left.(type) {
 	case *ast.PublicIdentifierNode:
 		localName = l.Value
 	case *ast.PrivateIdentifierNode:
 		localName = l.Value
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		left = l.Expression
+		goto leftSwitch
 	default:
 		return
 	}
@@ -431,11 +484,19 @@ func (c *Checker) differenceType(a, b types.Type) types.Type {
 
 func (c *Checker) narrowInstanceOf(left, right ast.ExpressionNode, assume assumption) {
 	var localName string
+leftSwitch:
 	switch l := left.(type) {
 	case *ast.PublicIdentifierNode:
 		localName = l.Value
 	case *ast.PrivateIdentifierNode:
 		localName = l.Value
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		left = l.Expression
+		goto leftSwitch
 	default:
 		return
 	}

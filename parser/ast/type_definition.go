@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -19,14 +20,20 @@ type GenericTypeDefinitionNode struct {
 	TypeNode       TypeNode            // the type
 }
 
-func (n *GenericTypeDefinitionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &GenericTypeDefinitionNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		TypeParameters:         SpliceSlice(n.TypeParameters, loc, args, unquote),
-		Constant:               n.Constant.splice(loc, args, unquote).(ComplexConstantNode),
-		TypeNode:               n.TypeNode.splice(loc, args, unquote).(TypeNode),
-	}
+func (n *GenericTypeDefinitionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &GenericTypeDefinitionNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				TypeParameters:         SpliceSlice(n.TypeParameters, loc, args, newFlags),
+				Constant:               n.Constant.splice(loc, args, newFlags).(ComplexConstantNode),
+				TypeNode:               n.TypeNode.splice(loc, args, newFlags).(TypeNode),
+			}
+		},
+	)
 }
 
 func (n *GenericTypeDefinitionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -244,13 +251,19 @@ type TypeDefinitionNode struct {
 	TypeNode TypeNode            // the type
 }
 
-func (n *TypeDefinitionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &TypeDefinitionNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		Constant:               n.Constant.splice(loc, args, unquote).(ComplexConstantNode),
-		TypeNode:               n.TypeNode.splice(loc, args, unquote).(TypeNode),
-	}
+func (n *TypeDefinitionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &TypeDefinitionNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				Constant:               n.Constant.splice(loc, args, newFlags).(ComplexConstantNode),
+				TypeNode:               n.TypeNode.splice(loc, args, newFlags).(TypeNode),
+			}
+		},
+	)
 }
 
 func (n *TypeDefinitionNode) MacroType(env *types.GlobalEnvironment) types.Type {

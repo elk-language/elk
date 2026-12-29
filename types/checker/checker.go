@@ -147,6 +147,7 @@ const (
 	generatorFlag
 	unhygienicFlag
 	inExpandedMacroFlag      // the checker is checking nodes inside an expanded macro
+	inMacroArgumentFlag      // the checker is checking nodes inside a macro argument
 	conditionFlag            // checked expression is a part of an if/unless condition
 	definedMacrosFlag        // indicates that the typechecker has defined some macros
 	replFlag                 // indicates the typechecker should check and compiler code incrementally (REPL)
@@ -1590,7 +1591,7 @@ stmtsLoop:
 			}
 
 			macroAppend.used = true
-			exprLoc := position.SpliceLocation(loc, macroAppend.loc, false)
+			exprLoc := position.SpliceLocation(loc, macroAppend.loc, bitfield.BitField8{})
 			expr := ast.Splice(macroAppend.expression, exprLoc, nil).(ast.ExpressionNode)
 			statement := ast.NewExpressionStatementNode(
 				expr.Location(),
@@ -2211,6 +2212,8 @@ func (c *Checker) checkExpressionWithTailPosition(node ast.ExpressionNode, tailP
 		return c.checkDoExpressionNode(n)
 	case *ast.MacroBoundaryNode:
 		return c.checkMacroBoundaryNode(n)
+	case *ast.MacroArgumentNode:
+		return c.checkMacroArgumentNode(n)
 	case *ast.UnhygienicNode:
 		return c.checkExpressionUnhygienicNode(n)
 	case *ast.TypeofExpressionNode:
@@ -2718,7 +2721,13 @@ func (c *Checker) checkBoxOfLocal(node *ast.BoxOfExpressionNode, name string) as
 }
 
 func (c *Checker) checkBoxOfExpression(node *ast.BoxOfExpressionNode) ast.ExpressionNode {
-	switch expr := node.Expression.(type) {
+	return c.checkBoxOfExpressionArgument(node, node.Expression)
+}
+
+func (c *Checker) checkBoxOfExpressionArgument(node *ast.BoxOfExpressionNode, expression ast.ExpressionNode) ast.ExpressionNode {
+	switch expr := expression.(type) {
+	case *ast.MacroArgumentNode:
+		return c.checkBoxOfExpressionArgument(node, expr.Expression)
 	case *ast.PublicIdentifierNode:
 		return c.checkBoxOfLocal(node, expr.Value)
 	case *ast.PrivateIdentifierNode:
@@ -3065,6 +3074,12 @@ func (c *Checker) checkRecordPair(node ast.ExpressionNode) (n ast.ExpressionNode
 		return p, keyType, valueType
 	case *ast.DoubleSplatExpressionNode:
 		return c.checkRecordDoubleSplatExpression(p)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.checkRecordPair(p.Expression)
 	default:
 		if c.HasLSPData() {
 			return node, nil, nil
@@ -4834,18 +4849,7 @@ func (c *Checker) checkDoExpressionNode(node *ast.DoExpressionNode) ast.Expressi
 		for _, catchNode := range node.Catches {
 			c.pushConditionalLocalEnv(false, catchNode.Span())
 			if catchNode.StackTraceVar != nil {
-				var stackTraceVarName string
-				switch s := catchNode.StackTraceVar.(type) {
-				case *ast.PublicIdentifierNode:
-					stackTraceVarName = s.Value
-				case *ast.PrivateIdentifierNode:
-					stackTraceVarName = s.Value
-				default:
-					if c.HasLSPData() {
-						return node
-					}
-					panic(fmt.Sprintf("invalid stack trace variable name in catch: %T", catchNode.StackTraceVar))
-				}
+				stackTraceVarName := c.identifierToName(catchNode.StackTraceVar)
 				stackTraceType := c.Std(symbol.C_StackTrace)
 				catchNode.StackTraceVar.SetType(stackTraceType)
 				stackTraceVarNameSym := symbol.ToSymbol(stackTraceVarName)
@@ -4919,6 +4923,16 @@ func (c *Checker) checkMacroBoundaryNode(node *ast.MacroBoundaryNode) ast.Expres
 
 	node.SetType(resultType)
 	return node
+}
+
+func (c *Checker) checkMacroArgumentNode(node *ast.MacroArgumentNode) ast.ExpressionNode {
+	prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+	c.flags.SetFlag(inMacroArgumentFlag)
+	result := c.checkExpression(node.Expression)
+	c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+	node.SetType(c.TypeOf(result))
+	return result
 }
 
 func (c *Checker) checkExpressionUnhygienicNode(node *ast.UnhygienicNode) *ast.UnhygienicNode {
@@ -5958,6 +5972,8 @@ func (c *Checker) identifierToName(node ast.IdentifierNode) string {
 		return node.Value
 	case *ast.MacroNameNode:
 		return node.Value + "!"
+	case *ast.MacroArgumentNode:
+		return c.identifierToName(node.Expression.(ast.IdentifierNode))
 	case nil:
 		return ""
 	default:
@@ -5973,6 +5989,8 @@ func (c *Checker) instanceVariableToName(node ast.InstanceVariableNode) string {
 	switch node := node.(type) {
 	case *ast.PublicInstanceVariableNode:
 		return node.Value
+	case *ast.MacroArgumentNode:
+		return c.instanceVariableToName(node.Expression.(ast.InstanceVariableNode))
 	default:
 		c.addFailure(
 			"invalid instance variable",
@@ -6985,13 +7003,7 @@ func (c *Checker) checkAssignmentExpressionNode(node *ast.AssignmentExpressionNo
 }
 
 func (c *Checker) checkShortVariableDeclaration(node *ast.AssignmentExpressionNode) ast.ExpressionNode {
-	var name string
-	switch left := node.Left.(type) {
-	case *ast.PublicIdentifierNode:
-		name = left.Value
-	case *ast.PrivateIdentifierNode:
-		name = left.Value
-	}
+	name := c.identifierToName(node.Left.(ast.IdentifierNode))
 
 	if variable := c.getLocal(name); variable != nil {
 		return c.checkAssignment(node)
@@ -7004,13 +7016,7 @@ func (c *Checker) checkShortVariableDeclaration(node *ast.AssignmentExpressionNo
 }
 
 func (c *Checker) checkShortValueDeclaration(node *ast.AssignmentExpressionNode) ast.ExpressionNode {
-	var name string
-	switch left := node.Left.(type) {
-	case *ast.PublicIdentifierNode:
-		name = left.Value
-	case *ast.PrivateIdentifierNode:
-		name = left.Value
-	}
+	name := c.identifierToName(node.Left.(ast.IdentifierNode))
 
 	init, _, typ := c.checkLocalDeclaration("", name, node.Right, nil, node.Left.Location(), node.Location(), true)
 	node.Right = init
@@ -7019,7 +7025,11 @@ func (c *Checker) checkShortValueDeclaration(node *ast.AssignmentExpressionNode)
 }
 
 func (c *Checker) checkAssignment(node *ast.AssignmentExpressionNode) ast.ExpressionNode {
-	switch n := node.Left.(type) {
+	return c.checkAssignmentLeftExpression(node, node.Left)
+}
+
+func (c *Checker) checkAssignmentLeftExpression(node *ast.AssignmentExpressionNode, left ast.ExpressionNode) ast.ExpressionNode {
+	switch n := left.(type) {
 	case *ast.PublicIdentifierNode:
 		return c.checkLocalVariableAssignment(n.Value, node)
 	case *ast.PrivateIdentifierNode:
@@ -7030,9 +7040,15 @@ func (c *Checker) checkAssignment(node *ast.AssignmentExpressionNode) ast.Expres
 		return c.checkInstanceVariableAssignment(n.Value, node)
 	case *ast.AttributeAccessNode:
 		return c.checkAttributeAssignment(n, node)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.checkAssignmentLeftExpression(node, n.Expression)
 	default:
 		c.addFailure(
-			fmt.Sprintf("cannot assign to: %T", node.Left),
+			fmt.Sprintf("cannot assign to: %T", left),
 			node.Location(),
 		)
 		return node
@@ -7196,6 +7212,12 @@ func (c *Checker) checkRegexContent(node ast.RegexLiteralContentNode) {
 		n.Expression = expr
 		c.isSubtype(c.TypeOf(n.Expression), c.StdStringConvertible(), expr.Location())
 	case *ast.RegexLiteralContentSectionNode:
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		c.checkRegexContent(n)
 	default:
 		c.addFailure(
 			fmt.Sprintf("invalid regex content %T", node),
@@ -7227,6 +7249,12 @@ func (c *Checker) checkStringContent(node ast.StringLiteralContentNode) {
 		n.Expression = expr
 		c.isSubtype(c.TypeOf(n.Expression), c.StdStringConvertible(), expr.Location())
 	case *ast.StringLiteralContentSectionNode:
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		c.checkStringContent(n)
 	default:
 		c.addFailure(
 			fmt.Sprintf("invalid string content %T", node),
@@ -7289,6 +7317,12 @@ func (c *Checker) resolveConstantInRoot(constantExpression ast.ExpressionNode) (
 		return c.runtimeEnv.Root, c.resolveSimpleConstantInRoot(constant.Value, constant.Location()), constant.Value, constant.Value
 	case *ast.ConstantLookupNode:
 		return c.resolveTypeLookupInRoot(constant)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.resolveConstantInRoot(constant.Expression)
 	default:
 		if c.HasLSPData() {
 			return
@@ -7311,11 +7345,16 @@ func (c *Checker) addIdentifierInstance(identifier types.Identifier, loc *positi
 	if c.LSPData == nil {
 		return
 	}
-	if c.flags.HasFlag(inExpandedMacroFlag) {
+	if c.flags.HasFlag(inExpandedMacroFlag) && !c.flags.HasFlag(inMacroArgumentFlag) {
 		return
 	}
 
-	c.LSPData.AddIdentifierInstance(identifier, loc)
+	root := loc.Root()
+	if root.FilePath != loc.FilePath {
+		return
+	}
+
+	c.LSPData.AddIdentifierInstance(identifier, root)
 }
 
 // Get the type of the constant with the given name
@@ -7462,6 +7501,12 @@ func (c *Checker) resolveConstantForNamespaceDeclaration(constantExpression ast.
 		return c.resolveConstantLookupForNamespaceDeclaration(constant)
 	case *ast.InvalidNode:
 		return nil, nil, ""
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.resolveConstantForNamespaceDeclaration(constant.Expression)
 	default:
 		if c.HasLSPData() {
 			return nil, nil, ""
@@ -7479,6 +7524,12 @@ func (c *Checker) resolveConstantForConstantDeclaration(constantExpression ast.E
 		return c.resolveSimpleConstantForSetter(constant.Value, constant.Location())
 	case *ast.ConstantLookupNode:
 		return c.resolveConstantLookupForConstantDeclaration(constant)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.resolveConstantForConstantDeclaration(constant.Expression)
 	default:
 		if c.HasLSPData() {
 			return nil, nil, ""
@@ -8121,6 +8172,12 @@ func (c *Checker) checkComplexConstantType(node ast.ExpressionNode) ast.ComplexC
 	case *ast.GenericConstantNode:
 		c.checkGenericConstantType(n)
 		return n
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.checkComplexConstantType(n.Expression)
 	default:
 		if c.HasLSPData() {
 			return nil
@@ -8141,6 +8198,12 @@ func (c *Checker) getComplexConstantTypeForMacro(node ast.ExpressionNode) types.
 		return c.getConstantLookupTypeForMacro(n)
 	case *ast.GenericConstantNode:
 		return c.getComplexConstantTypeForMacro(n.Constant)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.getComplexConstantTypeForMacro(n.Expression)
 	default:
 		if c.HasLSPData() {
 			return nil
@@ -8494,6 +8557,12 @@ func (c *Checker) checkTypeNode(node ast.TypeNode) ast.TypeNode {
 		return c.checkInstanceOfTypeNode(n)
 	case *ast.UnhygienicNode:
 		return c.checkTypeUnhygienicNode(n)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.checkTypeNode(n.Expression.(ast.TypeNode))
 	default:
 		c.addFailure(
 			fmt.Sprintf("invalid type node %T", node),
@@ -9352,6 +9421,8 @@ func (c *Checker) checkSelectCaseExpressionNode(node ast.ExpressionNode) ast.Exp
 		return c.checkSelectVariablePatternDeclarationNode(node)
 	case *ast.BinaryExpressionNode:
 		return c.checkSelectBinaryExpressionNode(node)
+	case *ast.MacroArgumentNode:
+		return c.checkSelectCaseExpressionNode(node.Expression)
 	default:
 		c.addFailure(
 			fmt.Sprintf(
@@ -9440,16 +9511,21 @@ func (c *Checker) checkSelectAssignmentExpressionNode(node *ast.AssignmentExpres
 
 func (c *Checker) checkSelectLocalAssignment(node *ast.AssignmentExpressionNode) ast.ExpressionNode {
 	node.Right = c.checkSelectAssignmentRightNode(node.Right)
+	left := node.Left
 
-	switch node.Left.(type) {
+leftSwitch:
+	switch l := left.(type) {
 	case *ast.PublicIdentifierNode, *ast.PrivateIdentifierNode:
+	case *ast.MacroArgumentNode:
+		left = l.Expression
+		goto leftSwitch
 	default:
 		c.addFailure(
 			fmt.Sprintf(
 				"invalid assignment target in select case, expected a local variable/value, got: %T",
-				node.Left,
+				left,
 			),
-			node.Left.Location(),
+			left.Location(),
 		)
 	}
 
@@ -9458,16 +9534,21 @@ func (c *Checker) checkSelectLocalAssignment(node *ast.AssignmentExpressionNode)
 
 func (c *Checker) checkSelectShortVariableDeclaration(node *ast.AssignmentExpressionNode) ast.ExpressionNode {
 	node.Right = c.checkSelectAssignmentRightNode(node.Right)
+	left := node.Left
 
-	switch node.Left.(type) {
+leftSwitch:
+	switch l := left.(type) {
 	case *ast.PublicIdentifierNode, *ast.PrivateIdentifierNode:
+	case *ast.MacroArgumentNode:
+		left = l.Expression
+		goto leftSwitch
 	default:
 		c.addFailure(
 			fmt.Sprintf(
 				"invalid assignment target in select case, expected a local variable/value, got: %T",
-				node.Left,
+				left,
 			),
-			node.Left.Location(),
+			left.Location(),
 		)
 	}
 
@@ -9756,18 +9837,9 @@ func extractConstantName(node ast.ExpressionNode) string {
 	case *ast.PrivateConstantNode:
 		return n.Value
 	case *ast.ConstantLookupNode:
-		return extractConstantNameFromLookup(n)
-	default:
-		return ""
-	}
-}
-
-func extractConstantNameFromLookup(lookup *ast.ConstantLookupNode) string {
-	switch r := lookup.Right.(type) {
-	case *ast.PublicConstantNode:
-		return r.Value
-	case *ast.PrivateConstantNode:
-		return r.Value
+		return extractConstantName(n.Right)
+	case *ast.MacroArgumentNode:
+		return extractConstantName(n.Expression)
 	default:
 		return ""
 	}
@@ -10499,59 +10571,74 @@ func (c *Checker) hoistImports(statements []ast.StatementNode, fileName string) 
 
 func (c *Checker) hoistNamespaceDefinitionsAndMacros(statements []ast.StatementNode) {
 	for _, statement := range statements {
-		switch stmt := statement.(type) {
-		case *ast.ExpressionStatementNode:
-			expression := stmt.Expression
-
-			switch expr := expression.(type) {
-			case *ast.UsingExpressionNode:
-				c.checkUsingExpressionForNamespaces(expr)
-			case *ast.StructDeclarationNode:
-				stmt.Expression = c.hoistStructDeclaration(expr)
-			case *ast.MacroBoundaryNode:
-				prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
-				c.flags.SetFlag(inExpandedMacroFlag)
-
-				c.hoistNamespaceDefinitionsAndMacros(expr.Body)
-
-				c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
-			case *ast.DoExpressionNode:
-				c.hoistNamespaceDefinitionsAndMacros(expr.Body)
-			case *ast.MacroDefinitionNode:
-				c.hoistMacroDefinition(expr)
-			case *ast.ModuleDeclarationNode:
-				c.hoistModuleDeclaration(expr)
-			case *ast.ClassDeclarationNode:
-				c.hoistClassDeclaration(expr)
-			case *ast.MixinDeclarationNode:
-				c.hoistMixinDeclaration(expr)
-			case *ast.InterfaceDeclarationNode:
-				c.hoistInterfaceDeclaration(expr)
-			case *ast.SingletonBlockExpressionNode:
-				c.hoistSingletonDeclaration(expr)
-			case *ast.ExtendWhereBlockExpressionNode:
-				c.hoistExtendWhereDeclaration(expr)
-			case *ast.TypeDefinitionNode:
-				c.registerNamedTypeCheck(expr)
-			case *ast.GenericTypeDefinitionNode:
-				c.registerGenericNamedTypeCheck(expr)
-			case *ast.ImplementExpressionNode:
-				c.registerImplementExpressionCheck(expr)
-			case *ast.IncludeExpressionNode:
-				c.registerIncludeExpressionCheck(expr)
-			case *ast.InstanceVariableDeclarationNode,
-				*ast.SetterDeclarationNode, *ast.AttrDeclarationNode:
-				namespace := c.currentMethodScope().container
-				namespace.DefineInstanceVariable(symbol.S_empty, types.NewInstanceVariable(symbol.S_empty, nil, "", "", false)) // placeholder
-			case *ast.InstanceValueDeclarationNode:
-				namespace := c.currentMethodScope().container
-				namespace.DefineInstanceVariable(symbol.S_empty, types.NewInstanceVariable(symbol.S_empty, nil, "", "", true)) // placeholder
-			case *ast.GetterDeclarationNode:
-				namespace := c.currentMethodScope().container
-				namespace.DefineInstanceVariable(symbol.S_empty, types.NewInstanceVariable(symbol.S_empty, nil, "", "", namespace.IsImmutable())) // placeholder
-			}
-		}
+		c.hoistNamespaceDefinitionsAndMacrosInStatement(statement)
 	}
+}
+
+func (c *Checker) hoistNamespaceDefinitionsAndMacrosInStatement(stmt ast.StatementNode) {
+	switch stmt := stmt.(type) {
+	case *ast.ExpressionStatementNode:
+		stmt.Expression = c.hoistNamespaceDefinitionsAndMacrosInExpression(stmt.Expression)
+	}
+}
+
+func (c *Checker) hoistNamespaceDefinitionsAndMacrosInExpression(expr ast.ExpressionNode) ast.ExpressionNode {
+	switch expr := expr.(type) {
+	case *ast.UsingExpressionNode:
+		c.checkUsingExpressionForNamespaces(expr)
+	case *ast.StructDeclarationNode:
+		return c.hoistStructDeclaration(expr)
+	case *ast.MacroBoundaryNode:
+		prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+		c.flags.SetFlag(inExpandedMacroFlag)
+
+		c.hoistNamespaceDefinitionsAndMacros(expr.Body)
+
+		c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+
+		c.hoistNamespaceDefinitionsAndMacrosInExpression(expr.Expression)
+
+		c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+	case *ast.DoExpressionNode:
+		c.hoistNamespaceDefinitionsAndMacros(expr.Body)
+	case *ast.MacroDefinitionNode:
+		c.hoistMacroDefinition(expr)
+	case *ast.ModuleDeclarationNode:
+		c.hoistModuleDeclaration(expr)
+	case *ast.ClassDeclarationNode:
+		c.hoistClassDeclaration(expr)
+	case *ast.MixinDeclarationNode:
+		c.hoistMixinDeclaration(expr)
+	case *ast.InterfaceDeclarationNode:
+		c.hoistInterfaceDeclaration(expr)
+	case *ast.SingletonBlockExpressionNode:
+		c.hoistSingletonDeclaration(expr)
+	case *ast.ExtendWhereBlockExpressionNode:
+		c.hoistExtendWhereDeclaration(expr)
+	case *ast.TypeDefinitionNode:
+		c.registerNamedTypeCheck(expr)
+	case *ast.GenericTypeDefinitionNode:
+		c.registerGenericNamedTypeCheck(expr)
+	case *ast.ImplementExpressionNode:
+		c.registerImplementExpressionCheck(expr)
+	case *ast.IncludeExpressionNode:
+		c.registerIncludeExpressionCheck(expr)
+	case *ast.InstanceVariableDeclarationNode,
+		*ast.SetterDeclarationNode, *ast.AttrDeclarationNode:
+		namespace := c.currentMethodScope().container
+		namespace.DefineInstanceVariable(symbol.S_empty, types.NewInstanceVariable(symbol.S_empty, nil, "", "", false)) // placeholder
+	case *ast.InstanceValueDeclarationNode:
+		namespace := c.currentMethodScope().container
+		namespace.DefineInstanceVariable(symbol.S_empty, types.NewInstanceVariable(symbol.S_empty, nil, "", "", true)) // placeholder
+	case *ast.GetterDeclarationNode:
+		namespace := c.currentMethodScope().container
+		namespace.DefineInstanceVariable(symbol.S_empty, types.NewInstanceVariable(symbol.S_empty, nil, "", "", namespace.IsImmutable())) // placeholder
+	}
+
+	return expr
 }
 
 func (c *Checker) registerImplementExpressionCheck(expr *ast.ImplementExpressionNode) {
@@ -10617,6 +10704,12 @@ func (c *Checker) checkUsingEntryNodeForNamespaces(node ast.UsingEntryNode) ast.
 		return n
 	case *ast.InvalidNode:
 		return n
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.checkUsingEntryNodeForNamespaces(n)
 	default:
 		if c.HasLSPData() {
 			return node

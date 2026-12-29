@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -27,35 +28,41 @@ type ClassDeclarationNode struct {
 	Bytecode       value.Method
 }
 
-func (n *ClassDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var constant ExpressionNode
-	if n.Constant != nil {
-		constant = n.Constant.splice(loc, args, unquote).(ExpressionNode)
-	}
+func (n *ClassDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var constant ExpressionNode
+			if n.Constant != nil {
+				constant = n.Constant.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	typeParams := SpliceSlice(n.TypeParameters, loc, args, unquote)
+			typeParams := SpliceSlice(n.TypeParameters, loc, args, newFlags)
 
-	var superclass ExpressionNode
-	if n.Superclass != nil {
-		superclass = n.Superclass.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var superclass ExpressionNode
+			if n.Superclass != nil {
+				superclass = n.Superclass.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	body := SpliceSlice(n.Body, loc, args, unquote)
+			body := SpliceSlice(n.Body, loc, args, newFlags)
 
-	return &ClassDeclarationNode{
-		TypedNodeBase:  TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Abstract:       n.Abstract,
-		Sealed:         n.Sealed,
-		Primitive:      n.Primitive,
-		Immutable:      n.Immutable,
-		NoInit:         n.NoInit,
-		HasDefer:       n.HasDefer,
-		Constant:       constant,
-		TypeParameters: typeParams,
-		Superclass:     superclass,
-		Body:           body,
-		Bytecode:       n.Bytecode,
-	}
+			return &ClassDeclarationNode{
+				TypedNodeBase:  TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Abstract:       n.Abstract,
+				Sealed:         n.Sealed,
+				Primitive:      n.Primitive,
+				Immutable:      n.Immutable,
+				NoInit:         n.NoInit,
+				HasDefer:       n.HasDefer,
+				Constant:       constant,
+				TypeParameters: typeParams,
+				Superclass:     superclass,
+				Body:           body,
+				Bytecode:       n.Bytecode,
+			}
+		},
+	)
 }
 
 func (n *ClassDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {

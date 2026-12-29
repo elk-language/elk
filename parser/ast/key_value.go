@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -18,15 +19,21 @@ type KeyValueExpressionNode struct {
 	static static
 }
 
-func (n *KeyValueExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	key := n.Key.splice(loc, args, unquote).(ExpressionNode)
-	val := n.Value.splice(loc, args, unquote).(ExpressionNode)
+func (n *KeyValueExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			key := n.Key.splice(loc, args, newFlags).(ExpressionNode)
+			val := n.Value.splice(loc, args, newFlags).(ExpressionNode)
 
-	return &KeyValueExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Key:           key,
-		Value:         val,
-	}
+			return &KeyValueExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Key:           key,
+				Value:         val,
+			}
+		},
+	)
 }
 
 func (n *KeyValueExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -158,12 +165,18 @@ type SymbolKeyValueExpressionNode struct {
 	Value ExpressionNode
 }
 
-func (n *SymbolKeyValueExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &SymbolKeyValueExpressionNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Key:      n.Key.splice(loc, args, unquote).(IdentifierNode),
-		Value:    n.Value.splice(loc, args, unquote).(ExpressionNode),
-	}
+func (n *SymbolKeyValueExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &SymbolKeyValueExpressionNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Key:      n.Key.splice(loc, args, newFlags).(IdentifierNode),
+				Value:    n.Value.splice(loc, args, newFlags).(ExpressionNode),
+			}
+		},
+	)
 }
 
 func (n *SymbolKeyValueExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -279,12 +292,18 @@ type SymbolKeyValuePatternNode struct {
 	Value PatternNode
 }
 
-func (n *SymbolKeyValuePatternNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &SymbolKeyValuePatternNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Key:      n.Key.splice(loc, args, unquote).(IdentifierNode),
-		Value:    n.Value.splice(loc, args, unquote).(PatternNode),
-	}
+func (n *SymbolKeyValuePatternNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &SymbolKeyValuePatternNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Key:      n.Key.splice(loc, args, newFlags).(IdentifierNode),
+				Value:    n.Value.splice(loc, args, newFlags).(PatternNode),
+			}
+		},
+	)
 }
 
 func (n *SymbolKeyValuePatternNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -409,12 +428,18 @@ type KeyValuePatternNode struct {
 	Value PatternNode
 }
 
-func (n *KeyValuePatternNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &KeyValuePatternNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Key:      n.Key.splice(loc, args, unquote).(LiteralPatternNode),
-		Value:    n.Value.splice(loc, args, unquote).(PatternNode),
-	}
+func (n *KeyValuePatternNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &KeyValuePatternNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Key:      n.Key.splice(loc, args, newFlags).(LiteralPatternNode),
+				Value:    n.Value.splice(loc, args, newFlags).(PatternNode),
+			}
+		},
+	)
 }
 
 func (n *KeyValuePatternNode) MacroType(env *types.GlobalEnvironment) types.Type {

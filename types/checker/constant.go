@@ -332,6 +332,12 @@ func (c *Checker) constantLookupType(node *ast.ConstantLookupNode) *ast.PublicCo
 
 func (c *Checker) resolveConstantType(constantExpression ast.ExpressionNode) (types.Type, string) {
 	switch constant := constantExpression.(type) {
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.resolveConstantType(constant.Expression)
 	case *ast.PublicConstantNode:
 		if constant.SkipTypechecking() {
 			return c.TypeOf(constant), constant.Value
@@ -390,6 +396,12 @@ func (c *Checker) resolveConstant(constantExpression ast.ExpressionNode) (*types
 		return c.resolvePrivateConstant(constant.Value, constant.Location())
 	case *ast.ConstantLookupNode:
 		return c.resolveConstantLookup(constant, nil, constant.Location())
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.resolveConstant(constant.Expression)
 	default:
 		return nil, ""
 	}
@@ -403,6 +415,12 @@ func (c *Checker) resolveConstantSubtype(constantExpression ast.ExpressionNode) 
 		return c.resolveType(constant.Value, constant.Location())
 	case *ast.ConstantLookupNode:
 		return c.resolveConstantLookupType(constant)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.resolveConstantSubtype(constant.Expression)
 	default:
 		return nil, ""
 	}

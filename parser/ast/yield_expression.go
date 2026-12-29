@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -17,17 +18,23 @@ type YieldExpressionNode struct {
 	Forward bool
 }
 
-func (n *YieldExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var val ExpressionNode
-	if n.Value != nil {
-		val = n.Value.splice(loc, args, unquote).(ExpressionNode)
-	}
+func (n *YieldExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var val ExpressionNode
+			if n.Value != nil {
+				val = n.Value.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &YieldExpressionNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Value:    val,
-		Forward:  n.Forward,
-	}
+			return &YieldExpressionNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Value:    val,
+				Forward:  n.Forward,
+			}
+		},
+	)
 }
 
 func (n *YieldExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -17,13 +18,19 @@ type ArrayTupleLiteralNode struct {
 	static   static
 }
 
-func (n *ArrayTupleLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
+func (n *ArrayTupleLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
 
-	return &ArrayTupleLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-	}
+			return &ArrayTupleLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+			}
+		},
+	)
 }
 
 func (n *ArrayTupleLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -207,11 +214,17 @@ type WordArrayTupleLiteralNode struct {
 	Elements []WordCollectionContentNode
 }
 
-func (n *WordArrayTupleLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &WordArrayTupleLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      SpliceSlice(n.Elements, loc, args, unquote),
-	}
+func (n *WordArrayTupleLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &WordArrayTupleLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      SpliceSlice(n.Elements, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *WordArrayTupleLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -375,11 +388,17 @@ type SymbolArrayTupleLiteralNode struct {
 	Elements []SymbolCollectionContentNode
 }
 
-func (n *SymbolArrayTupleLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &SymbolArrayTupleLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      SpliceSlice(n.Elements, loc, args, unquote),
-	}
+func (n *SymbolArrayTupleLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &SymbolArrayTupleLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      SpliceSlice(n.Elements, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *SymbolArrayTupleLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -545,11 +564,17 @@ type HexArrayTupleLiteralNode struct {
 	Elements []IntCollectionContentNode
 }
 
-func (n *HexArrayTupleLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &HexArrayTupleLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      SpliceSlice(n.Elements, loc, args, unquote),
-	}
+func (n *HexArrayTupleLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &HexArrayTupleLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      SpliceSlice(n.Elements, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *HexArrayTupleLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -714,11 +739,17 @@ type BinArrayTupleLiteralNode struct {
 	Elements []IntCollectionContentNode
 }
 
-func (n *BinArrayTupleLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &BinArrayTupleLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      SpliceSlice(n.Elements, loc, args, unquote),
-	}
+func (n *BinArrayTupleLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &BinArrayTupleLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      SpliceSlice(n.Elements, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *BinArrayTupleLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -891,12 +922,18 @@ type TuplePatternNode struct {
 	ElementType types.Type
 }
 
-func (n *TuplePatternNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &TuplePatternNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      SpliceSlice(n.Elements, loc, args, unquote),
-		ElementType:   n.ElementType,
-	}
+func (n *TuplePatternNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &TuplePatternNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      SpliceSlice(n.Elements, loc, args, newFlags),
+				ElementType:   n.ElementType,
+			}
+		},
+	)
 }
 
 func (n *TuplePatternNode) MacroType(env *types.GlobalEnvironment) types.Type {

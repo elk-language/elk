@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/token"
@@ -20,13 +21,19 @@ type LogicalExpressionNode struct {
 	static static
 }
 
-func (n *LogicalExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &LogicalExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Op:            n.Op.Splice(loc, unquote),
-		Left:          n.Left.splice(loc, args, unquote).(ComplexConstantNode),
-		Right:         n.Right.splice(loc, args, unquote).(ComplexConstantNode),
-	}
+func (n *LogicalExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &LogicalExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Op:            n.Op.Splice(loc, newFlags),
+				Left:          n.Left.splice(loc, args, newFlags).(ComplexConstantNode),
+				Right:         n.Right.splice(loc, args, newFlags).(ComplexConstantNode),
+			}
+		},
+	)
 }
 
 func (n *LogicalExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

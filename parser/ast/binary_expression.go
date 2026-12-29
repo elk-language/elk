@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/token"
@@ -20,16 +21,22 @@ type BinaryExpressionNode struct {
 	static static
 }
 
-func (n *BinaryExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	left := n.Left.splice(loc, args, unquote).(ExpressionNode)
-	right := n.Right.splice(loc, args, unquote).(ExpressionNode)
+func (n *BinaryExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			left := n.Left.splice(loc, args, newFlags).(ExpressionNode)
+			right := n.Right.splice(loc, args, newFlags).(ExpressionNode)
 
-	return &BinaryExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Op:            n.Op.Splice(loc, unquote),
-		Left:          left,
-		Right:         right,
-	}
+			return &BinaryExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Op:            n.Op.Splice(loc, newFlags),
+				Left:          left,
+				Right:         right,
+			}
+		},
+	)
 }
 
 func (n *BinaryExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

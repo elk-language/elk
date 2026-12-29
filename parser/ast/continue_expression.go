@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -17,22 +18,28 @@ type ContinueExpressionNode struct {
 	Value ExpressionNode
 }
 
-func (n *ContinueExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var label IdentifierNode
-	if n.Label != nil {
-		label = n.Label.splice(loc, args, unquote).(IdentifierNode)
-	}
+func (n *ContinueExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var label IdentifierNode
+			if n.Label != nil {
+				label = n.Label.splice(loc, args, newFlags).(IdentifierNode)
+			}
 
-	var val ExpressionNode
-	if n.Value != nil {
-		val = n.Value.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var val ExpressionNode
+			if n.Value != nil {
+				val = n.Value.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &ContinueExpressionNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Label:    label,
-		Value:    val,
-	}
+			return &ContinueExpressionNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Label:    label,
+				Value:    val,
+			}
+		},
+	)
 }
 
 func (n *ContinueExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

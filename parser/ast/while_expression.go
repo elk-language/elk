@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -17,12 +18,18 @@ type WhileExpressionNode struct {
 	ThenBody  []StatementNode // then expression body
 }
 
-func (n *WhileExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &WhileExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Condition:     n.Condition.splice(loc, args, unquote).(ExpressionNode),
-		ThenBody:      SpliceSlice(n.ThenBody, loc, args, unquote),
-	}
+func (n *WhileExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &WhileExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Condition:     n.Condition.splice(loc, args, newFlags).(ExpressionNode),
+				ThenBody:      SpliceSlice(n.ThenBody, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *WhileExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

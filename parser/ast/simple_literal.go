@@ -3,6 +3,7 @@ package ast
 import (
 	"fmt"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value"
@@ -13,10 +14,16 @@ type TrueLiteralNode struct {
 	NodeBase
 }
 
-func (n *TrueLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &TrueLiteralNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-	}
+func (n *TrueLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &TrueLiteralNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+			}
+		},
+	)
 }
 
 func (n *TrueLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -102,10 +109,16 @@ type FalseLiteralNode struct {
 	NodeBase
 }
 
-func (n *FalseLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &FalseLiteralNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-	}
+func (n *FalseLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &FalseLiteralNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+			}
+		},
+	)
 }
 
 func (n *FalseLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -191,10 +204,16 @@ type SelfLiteralNode struct {
 	TypedNodeBase
 }
 
-func (n *SelfLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &SelfLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-	}
+func (n *SelfLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &SelfLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+			}
+		},
+	)
 }
 
 func (n *SelfLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -276,10 +295,16 @@ type NilLiteralNode struct {
 	NodeBase
 }
 
-func (n *NilLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &NilLiteralNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-	}
+func (n *NilLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &NilLiteralNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+			}
+		},
+	)
 }
 
 func (n *NilLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -367,10 +392,16 @@ type UndefinedLiteralNode struct {
 	NodeBase
 }
 
-func (n *UndefinedLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UndefinedLiteralNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-	}
+func (n *UndefinedLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UndefinedLiteralNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+			}
+		},
+	)
 }
 
 func (n *UndefinedLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {

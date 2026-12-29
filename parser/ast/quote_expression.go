@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -60,12 +61,18 @@ func (n *QuoteExpressionNode) SingleExpression() ExpressionNode {
 	return nil
 }
 
-func (n *QuoteExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &QuoteExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Kind:          n.Kind,
-		Body:          SpliceSlice(n.Body, loc, args, unquote),
-	}
+func (n *QuoteExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &QuoteExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Kind:          n.Kind,
+				Body:          SpliceSlice(n.Body, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *QuoteExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

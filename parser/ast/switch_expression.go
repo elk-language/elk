@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -27,13 +28,19 @@ type SwitchExpressionNode struct {
 	ElseBody []StatementNode
 }
 
-func (n *SwitchExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &SwitchExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value.splice(loc, args, unquote).(ExpressionNode),
-		Cases:         SpliceSlice(n.Cases, loc, args, unquote),
-		ElseBody:      SpliceSlice(n.ElseBody, loc, args, unquote),
-	}
+func (n *SwitchExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &SwitchExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value.splice(loc, args, newFlags).(ExpressionNode),
+				Cases:         SpliceSlice(n.Cases, loc, args, newFlags),
+				ElseBody:      SpliceSlice(n.ElseBody, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *SwitchExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -244,12 +251,18 @@ type SwitchCaseNode struct {
 	Body    []StatementNode
 }
 
-func (n *SwitchCaseNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &SwitchCaseNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Pattern:       n.Pattern.splice(loc, args, unquote).(PatternNode),
-		Body:          SpliceSlice(n.Body, loc, args, unquote),
-	}
+func (n *SwitchCaseNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &SwitchCaseNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Pattern:       n.Pattern.splice(loc, args, newFlags).(PatternNode),
+				Body:          SpliceSlice(n.Body, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *SwitchCaseNode) MacroType(env *types.GlobalEnvironment) types.Type {

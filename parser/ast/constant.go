@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -44,6 +45,7 @@ type ComplexConstantNode interface {
 }
 
 func (*InvalidNode) complexConstantNode()               {}
+func (*MacroArgumentNode) complexConstantNode()         {}
 func (*PublicConstantNode) complexConstantNode()        {}
 func (*PrivateConstantNode) complexConstantNode()       {}
 func (*ConstantLookupNode) complexConstantNode()        {}
@@ -66,6 +68,7 @@ type ConstantNode interface {
 }
 
 func (*InvalidNode) constantNode()         {}
+func (*MacroArgumentNode) constantNode()   {}
 func (*PublicConstantNode) constantNode()  {}
 func (*PrivateConstantNode) constantNode() {}
 func (*UnquoteNode) constantNode()         {}
@@ -76,11 +79,17 @@ type PublicConstantNode struct {
 	Value string
 }
 
-func (n *PublicConstantNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &PublicConstantNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *PublicConstantNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &PublicConstantNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *PublicConstantNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -190,11 +199,17 @@ type PrivateConstantNode struct {
 
 var PrivateConstantRegexp = regexp.MustCompile(`^_\p{Lu}[\p{L}\p{N}_]*$`)
 
-func (n *PrivateConstantNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &PrivateConstantNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *PrivateConstantNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &PrivateConstantNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *PrivateConstantNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -285,12 +300,18 @@ type PublicConstantAsNode struct {
 	AsName string
 }
 
-func (n *PublicConstantAsNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &PublicConstantAsNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Target:   n.Target.splice(loc, args, unquote).(*PublicConstantNode),
-		AsName:   n.AsName,
-	}
+func (n *PublicConstantAsNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &PublicConstantAsNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Target:   n.Target.splice(loc, args, newFlags).(*PublicConstantNode),
+				AsName:   n.AsName,
+			}
+		},
+	)
 }
 
 func (n *PublicConstantAsNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -398,18 +419,24 @@ type ConstantLookupNode struct {
 	Right ComplexConstantNode // right hand side
 }
 
-func (n *ConstantLookupNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var left ExpressionNode
-	if n.Left != nil {
-		left = n.Left.splice(loc, args, unquote).(ExpressionNode)
-	}
-	right := n.Right.splice(loc, args, unquote).(ComplexConstantNode)
+func (n *ConstantLookupNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var left ExpressionNode
+			if n.Left != nil {
+				left = n.Left.splice(loc, args, newFlags).(ExpressionNode)
+			}
+			right := n.Right.splice(loc, args, newFlags).(ComplexConstantNode)
 
-	return &ConstantLookupNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Left:          left,
-		Right:         right,
-	}
+			return &ConstantLookupNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Left:          left,
+				Right:         right,
+			}
+		},
+	)
 }
 
 func (n *ConstantLookupNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -560,12 +587,18 @@ type GenericConstantNode struct {
 	TypeArguments []TypeNode
 }
 
-func (n *GenericConstantNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &GenericConstantNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Constant:      n.Constant.splice(loc, args, unquote).(ComplexConstantNode),
-		TypeArguments: SpliceSlice(n.TypeArguments, loc, args, unquote),
-	}
+func (n *GenericConstantNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &GenericConstantNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Constant:      n.Constant.splice(loc, args, newFlags).(ComplexConstantNode),
+				TypeArguments: SpliceSlice(n.TypeArguments, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *GenericConstantNode) MacroType(env *types.GlobalEnvironment) types.Type {

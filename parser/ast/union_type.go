@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -16,11 +17,17 @@ type UnionTypeNode struct {
 	Elements []TypeNode
 }
 
-func (n *UnionTypeNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UnionTypeNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      SpliceSlice(n.Elements, loc, args, unquote),
-	}
+func (n *UnionTypeNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UnionTypeNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      SpliceSlice(n.Elements, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *UnionTypeNode) MacroType(env *types.GlobalEnvironment) types.Type {

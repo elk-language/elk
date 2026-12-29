@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -26,12 +27,18 @@ type SelectExpressionNode struct {
 	ElseBody []StatementNode
 }
 
-func (n *SelectExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &SelectExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Cases:         SpliceSlice(n.Cases, loc, args, unquote),
-		ElseBody:      SpliceSlice(n.ElseBody, loc, args, unquote),
-	}
+func (n *SelectExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &SelectExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Cases:         SpliceSlice(n.Cases, loc, args, newFlags),
+				ElseBody:      SpliceSlice(n.ElseBody, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *SelectExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -225,15 +232,21 @@ type SelectCaseNode struct {
 	Body       []StatementNode
 }
 
-func (n *SelectCaseNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	expr := n.Expression.splice(loc, args, unquote).(ExpressionNode)
-	body := SpliceSlice(n.Body, loc, args, unquote)
+func (n *SelectCaseNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			expr := n.Expression.splice(loc, args, newFlags).(ExpressionNode)
+			body := SpliceSlice(n.Body, loc, args, newFlags)
 
-	return &SelectCaseNode{
-		NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Expression: expr,
-		Body:       body,
-	}
+			return &SelectCaseNode{
+				NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Expression: expr,
+				Body:       body,
+			}
+		},
+	)
 }
 
 func (n *SelectCaseNode) MacroType(env *types.GlobalEnvironment) types.Type {

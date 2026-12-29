@@ -32,11 +32,11 @@ var LP = position.NewLocationWithParent
 
 func TestSplice(t *testing.T) {
 	tests := map[string]struct {
-		node    Node
-		loc     *position.Location
-		args    *[]Node
-		unquote bool
-		want    Node
+		node  Node
+		loc   *position.Location
+		args  *[]Node
+		flags bitfield.BitField8
+		want  Node
 	}{
 		"replace unquote with the argument": {
 			node: NewBinaryExpressionNode(
@@ -273,7 +273,7 @@ func TestSplice(t *testing.T) {
 				),
 			}
 
-			got := tc.node.splice(tc.loc, tc.args, tc.unquote)
+			got := tc.node.splice(tc.loc, tc.args, tc.flags)
 			if diff := cmp.Diff(tc.want, got, opts...); diff != "" {
 				t.Log(pp.Sprint(got))
 				t.Log(diff)

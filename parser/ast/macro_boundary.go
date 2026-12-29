@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -17,12 +18,18 @@ type MacroBoundaryNode struct {
 	Body []StatementNode
 }
 
-func (n *MacroBoundaryNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &MacroBoundaryNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Name:          n.Name,
-		Body:          SpliceSlice(n.Body, loc, args, unquote),
-	}
+func (n *MacroBoundaryNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &MacroBoundaryNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Name:          n.Name,
+				Body:          SpliceSlice(n.Body, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *MacroBoundaryNode) MacroType(env *types.GlobalEnvironment) types.Type {

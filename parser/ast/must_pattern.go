@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value"
@@ -14,10 +15,16 @@ type MustPatternNode struct {
 	TypedNodeBase
 }
 
-func (n *MustPatternNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &MustPatternNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-	}
+func (n *MustPatternNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &MustPatternNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+			}
+		},
+	)
 }
 
 func (n *MustPatternNode) MacroType(env *types.GlobalEnvironment) types.Type {

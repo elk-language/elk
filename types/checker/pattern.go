@@ -284,6 +284,12 @@ func (c *Checker) checkPattern(node ast.PatternNode, matchedType types.Type) (re
 		return c.checkScopedMacroCallNodeForPattern(n, matchedType)
 	case *ast.UnhygienicNode:
 		return c.checkPatternUnhygienicNode(n, matchedType)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.checkPattern(n.Expression.(ast.PatternNode), matchedType)
 	default:
 		if c.HasLSPData() {
 			return node, nil
@@ -455,11 +461,21 @@ func (c *Checker) checkAsPatternNode(node *ast.AsPatternNode, typ types.Type) (a
 	node.Pattern = result
 	patternType := c.TypeOf(node.Pattern)
 
-	switch name := node.Name.(type) {
+	nameNode := node.Name
+
+nameSwitch:
+	switch name := nameNode.(type) {
 	case *ast.PublicIdentifierNode:
 		node.SetType(c.checkIdentifierPattern(name.Value, typ, patternType, name.Location()))
 	case *ast.PrivateIdentifierNode:
 		node.SetType(c.checkIdentifierPattern(name.Value, typ, patternType, name.Location()))
+	case *ast.MacroArgumentNode:
+		nameNode = name.Expression.(ast.IdentifierNode)
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		goto nameSwitch
 	default:
 		if c.HasLSPData() {
 			return node, nil
@@ -564,7 +580,10 @@ func (c *Checker) checkObjectPattern(node *ast.ObjectPatternNode, typ types.Type
 	ofAny.FixVariance()
 
 	allAttributesFullyCaptured := true
+	var unsetInMacroArgumentCallback func()
+
 	for _, attribute := range node.Attributes {
+	attrSwitch:
 		switch attr := attribute.(type) {
 		case *ast.SymbolKeyValuePatternNode:
 			attrType, fullyCaptured := c.checkObjectKeyValuePattern(classOrMixin, attr)
@@ -584,11 +603,29 @@ func (c *Checker) checkObjectPattern(node *ast.ObjectPatternNode, typ types.Type
 			if !fullyCaptured {
 				allAttributesFullyCaptured = false
 			}
+		case *ast.MacroArgumentNode:
+			attribute = attr.Expression.(ast.PatternNode)
+			prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+			c.flags.SetFlag(inMacroArgumentFlag)
+			unsetInMacroArgumentCallback = func() {
+				c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+			}
+
+			goto attrSwitch
 		default:
 			if c.HasLSPData() {
+				if unsetInMacroArgumentCallback != nil {
+					unsetInMacroArgumentCallback()
+					unsetInMacroArgumentCallback = nil
+				}
 				return node, nil
 			}
 			panic(fmt.Sprintf("invalid object pattern attribute: %T", attr))
+		}
+
+		if unsetInMacroArgumentCallback != nil {
+			unsetInMacroArgumentCallback()
+			unsetInMacroArgumentCallback = nil
 		}
 	}
 
@@ -601,7 +638,10 @@ func (c *Checker) checkObjectPattern(node *ast.ObjectPatternNode, typ types.Type
 
 func (c *Checker) checkInferredObjectPattern(node *ast.InferredObjectPatternNode, matchedType types.Type) (resultNode *ast.InferredObjectPatternNode, fullyCapturedType types.Type) {
 	allAttributesFullyCaptured := true
+	var unsetInMacroArgumentCallback func()
+
 	for _, attribute := range node.Attributes {
+	attrSwitch:
 		switch attr := attribute.(type) {
 		case *ast.SymbolKeyValuePatternNode:
 			attrType, fullyCaptured := c.checkObjectKeyValuePattern(matchedType, attr)
@@ -621,11 +661,29 @@ func (c *Checker) checkInferredObjectPattern(node *ast.InferredObjectPatternNode
 			if !fullyCaptured {
 				allAttributesFullyCaptured = false
 			}
+		case *ast.MacroArgumentNode:
+			attribute = attr.Expression.(ast.PatternNode)
+			prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+			c.flags.SetFlag(inMacroArgumentFlag)
+			unsetInMacroArgumentCallback = func() {
+				c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+			}
+
+			goto attrSwitch
 		default:
 			if c.HasLSPData() {
+				if unsetInMacroArgumentCallback != nil {
+					unsetInMacroArgumentCallback()
+					unsetInMacroArgumentCallback = nil
+				}
 				return node, nil
 			}
 			panic(fmt.Sprintf("invalid inferred object pattern attribute: %T", attr))
+		}
+
+		if unsetInMacroArgumentCallback != nil {
+			unsetInMacroArgumentCallback()
+			unsetInMacroArgumentCallback = nil
 		}
 	}
 
@@ -696,7 +754,10 @@ func (c *Checker) checkMapPattern(node *ast.MapPatternNode, typ types.Type) (*as
 
 	mapOfAny.FixVariance()
 
+	var unsetInMacroArgumentCallback func()
+
 	for i, element := range node.Elements {
+	elementSwitch:
 		switch e := element.(type) {
 		case *ast.PublicIdentifierNode:
 			c.checkCanMatch(keyType, c.Std(symbol.C_Symbol), e.Location())
@@ -716,11 +777,29 @@ func (c *Checker) checkMapPattern(node *ast.MapPatternNode, typ types.Type) (*as
 			c.checkCanMatch(keyType, c.Std(symbol.C_Symbol), e.Location())
 			e.Value, _ = c.checkPattern(e.Value, valueType)
 			e.SetType(valueType)
+		case *ast.MacroArgumentNode:
+			element = e.Expression.(ast.PatternNode)
+			prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+			c.flags.SetFlag(inMacroArgumentFlag)
+			unsetInMacroArgumentCallback = func() {
+				c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+			}
+
+			goto elementSwitch
 		default:
 			if c.HasLSPData() {
+				if unsetInMacroArgumentCallback != nil {
+					unsetInMacroArgumentCallback()
+					unsetInMacroArgumentCallback = nil
+				}
 				return node, nil
 			}
 			panic(fmt.Sprintf("invalid map pattern element: %T", element))
+		}
+
+		if unsetInMacroArgumentCallback != nil {
+			unsetInMacroArgumentCallback()
+			unsetInMacroArgumentCallback = nil
 		}
 	}
 	return node, types.Never{}
@@ -744,8 +823,10 @@ func (c *Checker) checkRecordPattern(node *ast.RecordPatternNode, typ types.Type
 	}
 
 	recordOfAny.FixVariance()
+	var unsetInMacroArgumentCallback func()
 
 	for i, element := range node.Elements {
+	elementSwitch:
 		switch e := element.(type) {
 		case *ast.PublicIdentifierNode:
 			c.checkCanMatch(keyType, c.Std(symbol.C_Symbol), e.Location())
@@ -763,11 +844,29 @@ func (c *Checker) checkRecordPattern(node *ast.RecordPatternNode, typ types.Type
 			c.checkCanMatch(keyType, c.Std(symbol.C_Symbol), e.Location())
 			e.Value, _ = c.checkPattern(e.Value, valueType)
 			e.SetType(valueType)
+		case *ast.MacroArgumentNode:
+			element = e.Expression.(ast.PatternNode)
+			prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+			c.flags.SetFlag(inMacroArgumentFlag)
+			unsetInMacroArgumentCallback = func() {
+				c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+			}
+
+			goto elementSwitch
 		default:
 			if c.HasLSPData() {
+				if unsetInMacroArgumentCallback != nil {
+					unsetInMacroArgumentCallback()
+					unsetInMacroArgumentCallback = nil
+				}
 				return node, nil
 			}
 			panic(fmt.Sprintf("invalid record pattern element: %T", element))
+		}
+
+		if unsetInMacroArgumentCallback != nil {
+			unsetInMacroArgumentCallback()
+			unsetInMacroArgumentCallback = nil
 		}
 	}
 

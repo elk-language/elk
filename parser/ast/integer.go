@@ -3,6 +3,7 @@ package ast
 import (
 	"fmt"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value"
@@ -14,11 +15,17 @@ type IntLiteralNode struct {
 	Value string
 }
 
-func (n *IntLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &IntLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *IntLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &IntLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *IntLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -106,11 +113,17 @@ type Int64LiteralNode struct {
 	Value string
 }
 
-func (n *Int64LiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &Int64LiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *Int64LiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &Int64LiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *Int64LiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -203,11 +216,17 @@ func (n *UIntLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
 	return types.NameToType("Std::Elk::AST::UIntLiteralNode", env)
 }
 
-func (n *UIntLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UIntLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *UIntLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UIntLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *UIntLiteralNode) traverse(parent Node, enter func(node, parent Node) TraverseOption, leave func(node, parent Node) TraverseOption) TraverseOption {
@@ -296,11 +315,17 @@ func (n *UInt64LiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
 	return types.NameToType("Std::Elk::AST::UInt64LiteralNode", env)
 }
 
-func (n *UInt64LiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UInt64LiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *UInt64LiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UInt64LiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *UInt64LiteralNode) traverse(parent Node, enter func(node, parent Node) TraverseOption, leave func(node, parent Node) TraverseOption) TraverseOption {
@@ -385,11 +410,17 @@ type Int32LiteralNode struct {
 	Value string
 }
 
-func (n *Int32LiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &Int32LiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *Int32LiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &Int32LiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *Int32LiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -474,11 +505,17 @@ type UInt32LiteralNode struct {
 	Value string
 }
 
-func (n *UInt32LiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UInt32LiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *UInt32LiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UInt32LiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *UInt32LiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -567,11 +604,17 @@ type Int16LiteralNode struct {
 	Value string
 }
 
-func (n *Int16LiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &Int16LiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *Int16LiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &Int16LiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *Int16LiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -660,11 +703,17 @@ type UInt16LiteralNode struct {
 	Value string
 }
 
-func (n *UInt16LiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UInt16LiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *UInt16LiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UInt16LiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *UInt16LiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -753,11 +802,17 @@ type Int8LiteralNode struct {
 	Value string
 }
 
-func (n *Int8LiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &Int8LiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *Int8LiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &Int8LiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *Int8LiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -846,11 +901,17 @@ type UInt8LiteralNode struct {
 	Value string
 }
 
-func (n *UInt8LiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UInt8LiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *UInt8LiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UInt8LiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *UInt8LiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {

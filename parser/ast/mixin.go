@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -23,27 +24,33 @@ type MixinDeclarationNode struct {
 	Bytecode              value.Method
 }
 
-func (n *MixinDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var constant ExpressionNode
-	if n.Constant != nil {
-		constant = n.Constant.splice(loc, args, unquote).(ExpressionNode)
-	}
+func (n *MixinDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var constant ExpressionNode
+			if n.Constant != nil {
+				constant = n.Constant.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	typeParams := SpliceSlice(n.TypeParameters, loc, args, unquote)
-	body := SpliceSlice(n.Body, loc, args, unquote)
-	includes := SpliceSlice(n.IncludesAndImplements, loc, args, unquote)
+			typeParams := SpliceSlice(n.TypeParameters, loc, args, newFlags)
+			body := SpliceSlice(n.Body, loc, args, newFlags)
+			includes := SpliceSlice(n.IncludesAndImplements, loc, args, newFlags)
 
-	return &MixinDeclarationNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		HasDefer:               n.HasDefer,
-		Abstract:               n.Abstract,
-		Constant:               constant,
-		TypeParameters:         typeParams,
-		Body:                   body,
-		IncludesAndImplements:  includes,
-		Bytecode:               n.Bytecode,
-	}
+			return &MixinDeclarationNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				HasDefer:               n.HasDefer,
+				Abstract:               n.Abstract,
+				Constant:               constant,
+				TypeParameters:         typeParams,
+				Body:                   body,
+				IncludesAndImplements:  includes,
+				Bytecode:               n.Bytecode,
+			}
+		},
+	)
 }
 
 func (n *MixinDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {

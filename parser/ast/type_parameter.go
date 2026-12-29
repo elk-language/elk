@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -17,6 +18,7 @@ type TypeParameterNode interface {
 }
 
 func (*InvalidNode) typeVariableNode()              {}
+func (*MacroArgumentNode) typeVariableNode()        {}
 func (*VariantTypeParameterNode) typeVariableNode() {}
 
 // Represents the variance of a type parameter.
@@ -38,30 +40,36 @@ type VariantTypeParameterNode struct {
 	Default    TypeNode
 }
 
-func (n *VariantTypeParameterNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var lowerBound TypeNode
-	if n.LowerBound != nil {
-		lowerBound = n.LowerBound.splice(loc, args, unquote).(TypeNode)
-	}
+func (n *VariantTypeParameterNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var lowerBound TypeNode
+			if n.LowerBound != nil {
+				lowerBound = n.LowerBound.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	var upperBound TypeNode
-	if n.UpperBound != nil {
-		upperBound = n.UpperBound.splice(loc, args, unquote).(TypeNode)
-	}
+			var upperBound TypeNode
+			if n.UpperBound != nil {
+				upperBound = n.UpperBound.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	var def TypeNode
-	if n.Default != nil {
-		def = n.Default.splice(loc, args, unquote).(TypeNode)
-	}
+			var def TypeNode
+			if n.Default != nil {
+				def = n.Default.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	return &VariantTypeParameterNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Variance:      n.Variance,
-		Name:          n.Name,
-		LowerBound:    lowerBound,
-		UpperBound:    upperBound,
-		Default:       def,
-	}
+			return &VariantTypeParameterNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Variance:      n.Variance,
+				Name:          n.Name,
+				LowerBound:    lowerBound,
+				UpperBound:    upperBound,
+				Default:       def,
+			}
+		},
+	)
 }
 
 func (n *VariantTypeParameterNode) MacroType(env *types.GlobalEnvironment) types.Type {

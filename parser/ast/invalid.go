@@ -3,6 +3,7 @@ package ast
 import (
 	"fmt"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/token"
 	"github.com/elk-language/elk/types"
@@ -21,12 +22,18 @@ func IsInvalid(node Node) bool {
 	return ok
 }
 
-func (n *InvalidNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &InvalidNode{
-		NodeBase:  NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Token:     n.Token.Splice(loc, unquote),
-		prepended: n.prepended,
-	}
+func (n *InvalidNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &InvalidNode{
+				NodeBase:  NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Token:     n.Token.Splice(loc, newFlags),
+				prepended: n.prepended,
+			}
+		},
+	)
 }
 
 func (n *InvalidNode) Prepended() bool {

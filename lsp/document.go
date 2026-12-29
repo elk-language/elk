@@ -56,9 +56,8 @@ fileGroupLoop:
 		}
 		lspData := typedNode.LSPData.(*checker.LSPData)
 
-		var hoverSpan *position.Span
 		var hoverBuf strings.Builder
-		var hoverIdent types.Identifier
+		var hoverIdentInstance *checker.IdentifierInstance
 
 	identLoop:
 		for _, idInstance := range lspData.IdentifierIndex.All() {
@@ -69,13 +68,26 @@ fileGroupLoop:
 				continue identLoop
 			}
 
-			hoverIdent = idInstance.Identifier
-			hoverSpan = idInstance.Span
+			if hoverIdentInstance == nil {
+				hoverIdentInstance = idInstance
+				continue
+			}
+
+			if idInstance.Span.ByteCount() < hoverIdentInstance.Span.ByteCount() {
+				hoverIdentInstance = idInstance
+				continue
+			}
+		}
+
+		var hoverIdent types.Identifier
+		var hoverSpan *position.Span
+		if hoverIdentInstance != nil {
+			hoverSpan = hoverIdentInstance.Span
+			hoverIdent = hoverIdentInstance.Identifier
 			if hoverBuf.Len() > 0 {
 				hoverBuf.WriteString("\n\n---\n")
 			}
-			hoverBuf.WriteString(idInstance.InspectMarkdown())
-			break identLoop
+			hoverBuf.WriteString(hoverIdentInstance.InspectMarkdown())
 		}
 
 		file, _ := l.fileCache.Map.Get(filename)
@@ -86,12 +98,14 @@ fileGroupLoop:
 			macroNode := narrowestMacroNodeAtOffset(syntaxNode, offset)
 			if macroNode != nil {
 				expandedNode := narrowestSurroundingNode(typedNode, macroNode.Span())
-				if hoverBuf.Len() > 0 {
-					hoverBuf.WriteString("\n\n---\n")
+				if macroNode != expandedNode {
+					if hoverBuf.Len() > 0 {
+						hoverBuf.WriteString("\n\n---\n")
+					}
+					hoverBuf.WriteString("Expanded Macro:\n```\n")
+					hoverBuf.WriteString(expandedNode.String())
+					hoverBuf.WriteString("\n```")
 				}
-				hoverBuf.WriteString("Expanded Macro:\n```\n")
-				hoverBuf.WriteString(expandedNode.String())
-				hoverBuf.WriteString("\n```")
 			}
 		}
 
@@ -101,9 +115,10 @@ fileGroupLoop:
 		if narrowestTypedNode != nil && nodeTypeIsHoverable(narrowestTypedNode) {
 			typ := fileGroup.checker.TypeOf(narrowestTypedNode)
 
-			if hoverSpan == nil || hoverSpan.Equal(narrowestTypedNode.Span()) {
+			typedNodeSpan := narrowestTypedNode.Location().Root().Span
+			if hoverSpan == nil || hoverSpan.Equal(typedNodeSpan) {
 				if typ != nil && !types.IsVoid(typ) && !types.IsUntyped(typ) {
-					hoverSpan = narrowestTypedNode.Span()
+					hoverSpan = typedNodeSpan
 					widerType := fileGroup.checker.ToNonLiteral(typ, true)
 					if hoverBuf.Len() > 0 {
 						hoverBuf.WriteString("\n\n---\n")
@@ -162,7 +177,7 @@ func narrowestSurroundingNode(root ast.Node, span *position.Span) ast.Node {
 			loc := node.Location()
 			locRoot := loc.Root()
 			if loc == nil || loc.FilePath != locRoot.FilePath || !locRoot.SpanIsWithin(span) {
-				return ast.TraverseSkip
+				return ast.TraverseContinue
 			}
 
 			if narrowest == nil {
@@ -170,7 +185,7 @@ func narrowestSurroundingNode(root ast.Node, span *position.Span) ast.Node {
 				return ast.TraverseContinue
 			}
 
-			if node.Location().Root().ByteCount() < narrowest.Location().Root().ByteCount() {
+			if locRoot.ByteCount() < narrowest.Location().Root().ByteCount() {
 				narrowest = node
 			}
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -19,26 +20,32 @@ type VariableDeclarationNode struct {
 	Initialiser ExpressionNode // value assigned to the variable
 }
 
-func (n *VariableDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	name := n.Name.splice(loc, args, unquote).(IdentifierNode)
+func (n *VariableDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			name := n.Name.splice(loc, args, newFlags).(IdentifierNode)
 
-	var typeNode TypeNode
-	if n.TypeNode != nil {
-		typeNode = n.TypeNode.splice(loc, args, unquote).(TypeNode)
-	}
+			var typeNode TypeNode
+			if n.TypeNode != nil {
+				typeNode = n.TypeNode.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	var init ExpressionNode
-	if n.Initialiser != nil {
-		init = n.Initialiser.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var init ExpressionNode
+			if n.Initialiser != nil {
+				init = n.Initialiser.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &VariableDeclarationNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		Name:                   name,
-		TypeNode:               typeNode,
-		Initialiser:            init,
-	}
+			return &VariableDeclarationNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				Name:                   name,
+				TypeNode:               typeNode,
+				Initialiser:            init,
+			}
+		},
+	)
 }
 
 func (n *VariableDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {

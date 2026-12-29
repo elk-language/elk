@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/token"
@@ -36,23 +37,29 @@ type RangeLiteralNode struct {
 	static static
 }
 
-func (n *RangeLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var start ExpressionNode
-	if n.Start != nil {
-		start = n.Start.splice(loc, args, unquote).(ExpressionNode)
-	}
+func (n *RangeLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var start ExpressionNode
+			if n.Start != nil {
+				start = n.Start.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	var end ExpressionNode
-	if n.End != nil {
-		end = n.End.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var end ExpressionNode
+			if n.End != nil {
+				end = n.End.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &RangeLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Start:         start,
-		End:           end,
-		Op:            n.Op.Splice(loc, unquote),
-	}
+			return &RangeLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Start:         start,
+				End:           end,
+				Op:            n.Op.Splice(loc, newFlags),
+			}
+		},
+	)
 }
 
 func (n *RangeLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {

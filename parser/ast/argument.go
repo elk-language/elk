@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -18,6 +19,7 @@ type NamedArgumentNode interface {
 }
 
 func (*InvalidNode) namedArgumentNode()               {}
+func (*MacroArgumentNode) namedArgumentNode()         {}
 func (*NamedCallArgumentNode) namedArgumentNode()     {}
 func (*DoubleSplatExpressionNode) namedArgumentNode() {}
 
@@ -28,12 +30,18 @@ type NamedCallArgumentNode struct {
 	Value ExpressionNode
 }
 
-func (n *NamedCallArgumentNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &NamedCallArgumentNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Name:     n.Name.splice(loc, args, unquote).(IdentifierNode),
-		Value:    n.Value.splice(loc, args, unquote).(ExpressionNode),
-	}
+func (n *NamedCallArgumentNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &NamedCallArgumentNode{
+				loc:   position.SpliceLocation(loc, n.loc, newFlags),
+				Name:  n.Name.splice(loc, args, newFlags).(IdentifierNode),
+				Value: n.Value.splice(loc, args, newFlags).(ExpressionNode),
+			}
+		},
+	)
 }
 
 func (n *NamedCallArgumentNode) MacroType(env *types.GlobalEnvironment) types.Type {

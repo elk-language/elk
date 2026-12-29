@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -18,19 +19,25 @@ type HashSetLiteralNode struct {
 	static   static
 }
 
-func (n *HashSetLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
-	var capacity ExpressionNode
+func (n *HashSetLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
+			var capacity ExpressionNode
 
-	if n.Capacity != nil {
-		capacity = n.Capacity.splice(loc, args, unquote).(ExpressionNode)
-	}
+			if n.Capacity != nil {
+				capacity = n.Capacity.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &HashSetLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-		Capacity:      capacity,
-	}
+			return &HashSetLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+				Capacity:      capacity,
+			}
+		},
+	)
 }
 
 func (n *HashSetLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -265,19 +272,25 @@ type WordHashSetLiteralNode struct {
 	static   static
 }
 
-func (n *WordHashSetLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
+func (n *WordHashSetLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
 
-	var capacity ExpressionNode
-	if n.Capacity != nil {
-		capacity = n.Capacity.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var capacity ExpressionNode
+			if n.Capacity != nil {
+				capacity = n.Capacity.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &WordHashSetLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-		Capacity:      capacity,
-	}
+			return &WordHashSetLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+				Capacity:      capacity,
+			}
+		},
+	)
 }
 
 func (n *WordHashSetLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -500,19 +513,25 @@ type SymbolHashSetLiteralNode struct {
 	static   static
 }
 
-func (n *SymbolHashSetLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
+func (n *SymbolHashSetLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
 
-	var capacity ExpressionNode
-	if n.Capacity != nil {
-		capacity = n.Capacity.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var capacity ExpressionNode
+			if n.Capacity != nil {
+				capacity = n.Capacity.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &SymbolHashSetLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-		Capacity:      capacity,
-	}
+			return &SymbolHashSetLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+				Capacity:      capacity,
+			}
+		},
+	)
 }
 
 func (n *SymbolHashSetLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -734,19 +753,25 @@ type HexHashSetLiteralNode struct {
 	static   static
 }
 
-func (n *HexHashSetLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
+func (n *HexHashSetLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
 
-	var capacity ExpressionNode
-	if n.Capacity != nil {
-		capacity = n.Capacity.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var capacity ExpressionNode
+			if n.Capacity != nil {
+				capacity = n.Capacity.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &HexHashSetLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-		Capacity:      capacity,
-	}
+			return &HexHashSetLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+				Capacity:      capacity,
+			}
+		},
+	)
 }
 
 func (n *HexHashSetLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -969,19 +994,25 @@ type BinHashSetLiteralNode struct {
 	static   static
 }
 
-func (n *BinHashSetLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
+func (n *BinHashSetLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
 
-	var capacity ExpressionNode
-	if n.Capacity != nil {
-		capacity = n.Capacity.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var capacity ExpressionNode
+			if n.Capacity != nil {
+				capacity = n.Capacity.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &BinHashSetLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-		Capacity:      capacity,
-	}
+			return &BinHashSetLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+				Capacity:      capacity,
+			}
+		},
+	)
 }
 
 func (n *BinHashSetLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -1209,11 +1240,17 @@ type SetPatternNode struct {
 	Elements []PatternNode
 }
 
-func (n *SetPatternNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &SetPatternNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      SpliceSlice(n.Elements, loc, args, unquote),
-	}
+func (n *SetPatternNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &SetPatternNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      SpliceSlice(n.Elements, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *SetPatternNode) MacroType(env *types.GlobalEnvironment) types.Type {

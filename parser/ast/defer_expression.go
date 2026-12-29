@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -17,12 +18,18 @@ type DeferExpressionNode struct {
 	Expression ExpressionNode
 }
 
-func (n *DeferExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &DeferExpressionNode{
-		NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		HasDefer:   n.HasDefer,
-		Expression: n.Expression,
-	}
+func (n *DeferExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &DeferExpressionNode{
+				NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				HasDefer:   n.HasDefer,
+				Expression: n.Expression,
+			}
+		},
+	)
 }
 
 func (*DeferExpressionNode) SetType(types.Type) {}
