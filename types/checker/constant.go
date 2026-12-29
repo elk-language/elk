@@ -168,7 +168,7 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 
 		constant := container.DefineConstant(node.DocComment(), constantName, typ, node.Location().FilePath)
 		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(constant, c.constantLocation(node.Constant))
+			c.addIdentifierInstance(constant, c.constantLocation(node.Constant))
 			c.LSPData.AddDeclaration(fullConstantName, node.DocComment(), node.Location())
 			c.LSPData.AddHashInput("%s", constant.InspectSignature())
 		}
@@ -193,7 +193,7 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 	declaredType := c.TypeOf(node.TypeNode)
 	constant := container.DefineConstant(node.DocComment(), constantName, declaredType, node.Location().FilePath)
 	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(constant, c.constantLocation(node.Constant))
+		c.addIdentifierInstance(constant, c.constantLocation(node.Constant))
 		c.LSPData.AddDeclaration(fullConstantName, node.DocComment(), node.Location())
 		c.LSPData.AddHashInput("%s", constant.InspectSignature())
 	}
@@ -343,7 +343,7 @@ func (c *Checker) resolveConstantType(constantExpression ast.ExpressionNode) (ty
 			constantType.AddUseFile(constant.Location().FilePath)
 			if c.LSPData != nil {
 				c.LSPData.AddUse(name, constant.Location())
-				c.LSPData.AddIdentifierInstance(constantType, constant.Location())
+				c.addIdentifierInstance(constantType, constant.Location())
 			}
 			return constantType.Type, name
 		}
@@ -355,7 +355,7 @@ func (c *Checker) resolveConstantType(constantExpression ast.ExpressionNode) (ty
 			constantType.AddUseFile(constant.Location().FilePath)
 			if c.LSPData != nil {
 				c.LSPData.AddUse(name, constant.Location())
-				c.LSPData.AddIdentifierInstance(constantType, constant.Location())
+				c.addIdentifierInstance(constantType, constant.Location())
 			}
 			return constantType.Type, name
 		}
@@ -367,7 +367,7 @@ func (c *Checker) resolveConstantType(constantExpression ast.ExpressionNode) (ty
 			constantType.AddUseFile(constant.Location().FilePath)
 			if c.LSPData != nil {
 				c.LSPData.AddUse(name, constant.Location())
-				c.LSPData.AddIdentifierInstance(constantType, constant.Location())
+				c.addIdentifierInstance(constantType, constant.Location())
 			}
 			return constantType.Type, name
 		}
@@ -439,7 +439,7 @@ func (c *Checker) resolveConstantLookup(node *ast.ConstantLookupNode, typ types.
 		name, namespace := c.inferConstantLookupNamespace(node.Left, typ, location)
 		if namespace != nil {
 			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(namespace, location)
+				c.addIdentifierInstance(namespace, location)
 			}
 
 			leftContainerName = name
@@ -536,9 +536,7 @@ func (c *Checker) resolveConstantLookup(node *ast.ConstantLookupNode, typ types.
 	if !c.checkConstantIfNecessary(constantName, node.Right.Location()) {
 		return nil, constantName
 	}
-	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(constant, node.Right.Location())
-	}
+	c.addIdentifierInstance(constant, node.Right.Location())
 	return constant, constantName
 }
 
@@ -565,9 +563,7 @@ func (c *Checker) resolvePublicConstant(name string, location *position.Location
 			c.addInvalidValueInExpressionError(fullName, location)
 			return nil, fullName
 		}
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(constant, location)
-		}
+		c.addIdentifierInstance(constant, location)
 		return constant, fullName
 
 	}
@@ -605,9 +601,7 @@ func (c *Checker) resolvePrivateConstant(name string, location *position.Locatio
 			c.addInvalidValueInExpressionError(fullName, location)
 			return nil, fullName
 		}
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(constant, location)
-		}
+		c.addIdentifierInstance(constant, location)
 		return constant, fullName
 	}
 
@@ -674,7 +668,7 @@ func (c *Checker) checkConstantLookupNode(node *ast.ConstantLookupNode, inferred
 		constant.AddUseFile(node.Right.Location().FilePath)
 		if c.LSPData != nil {
 			c.LSPData.AddUse(name, node.Right.Location())
-			c.LSPData.AddIdentifierInstance(constant, node.Right.Location())
+			c.addIdentifierInstance(constant, node.Right.Location())
 		}
 	}
 
@@ -703,7 +697,7 @@ func (c *Checker) checkPublicConstantNode(node *ast.PublicConstantNode) *ast.Pub
 	constant.AddUseFile(node.Location().FilePath)
 	if c.LSPData != nil {
 		c.LSPData.AddUse(name, node.Location())
-		c.LSPData.AddIdentifierInstance(constant, node.Location())
+		c.addIdentifierInstance(constant, node.Location())
 	}
 
 	node.Value = name
@@ -728,7 +722,7 @@ func (c *Checker) checkPrivateConstantNode(node *ast.PrivateConstantNode) *ast.P
 	constant.AddUseFile(node.Location().FilePath)
 	if c.LSPData != nil {
 		c.LSPData.AddUse(name, node.Location())
-		c.LSPData.AddIdentifierInstance(constant, node.Location())
+		c.addIdentifierInstance(constant, node.Location())
 	}
 
 	node.Value = name

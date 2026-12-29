@@ -136,7 +136,12 @@ func (c *Checker) hoistMethodDefinitions(statements []ast.StatementNode) {
 		case *ast.UsingExpressionNode:
 			c.checkUsingExpressionForMethods(expr)
 		case *ast.MacroBoundaryNode:
+			prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+			c.flags.SetFlag(inExpandedMacroFlag)
+
 			c.hoistMethodDefinitions(expr.Body)
+
+			c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
 		case *ast.ConstantDeclarationNode:
 			c.hoistConstantDeclaration(expr)
 		case *ast.AliasDeclarationNode:
@@ -231,8 +236,8 @@ func (c *Checker) hoistAliasEntry(node *ast.AliasDeclarationEntry, namespace typ
 
 	alias := aliasedMethod.CreateAlias(newName)
 	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(aliasedMethod, node.OldName.Location())
-		c.LSPData.AddIdentifierInstance(alias, node.NewName.Location())
+		c.addIdentifierInstance(aliasedMethod, node.OldName.Location())
+		c.addIdentifierInstance(alias, node.NewName.Location())
 		c.LSPData.AddHashInput("alias %s, %s", namespace.Name(), node.NewName)
 	}
 	alias.SetNative(c.IsHeader())
@@ -574,7 +579,7 @@ func (c *Checker) checkSignatureOfMethodDefinition(node *ast.MethodDefinitionNod
 	method.Node = node
 	node.SetType(method)
 	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(method, node.Name.Location())
+		c.addIdentifierInstance(method, node.Name.Location())
 		c.LSPData.HashInput.Add(method.InspectIdentifierSignature())
 	}
 	c.registerMethodBodyCheck(method, node)
@@ -606,7 +611,7 @@ func (c *Checker) checkSignatureOfMethodSignatureDefinition(node *ast.MethodSign
 		node.Location(),
 	)
 	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(method, node.Name.Location())
+		c.addIdentifierInstance(method, node.Name.Location())
 		c.LSPData.HashInput.Add(method.InspectIdentifierSignature())
 	}
 	if mod != nil {
@@ -815,7 +820,7 @@ func (c *Checker) declareMethodForGetter(node *ast.AttributeParameterNode, docCo
 	method.SetAttribute(true)
 
 	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(method, node.Name.Location())
+		c.addIdentifierInstance(method, node.Name.Location())
 		c.LSPData.HashInput.Add(method.InspectIdentifierSignature())
 	}
 
@@ -939,7 +944,7 @@ func (c *Checker) declareMethodForSetter(node *ast.AttributeParameterNode, docCo
 	method.SetAttribute(true)
 
 	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(method, node.Name.Location())
+		c.addIdentifierInstance(method, node.Name.Location())
 		c.LSPData.HashInput.Add(method.InspectIdentifierSignature())
 	}
 
@@ -2652,7 +2657,7 @@ func (c *Checker) declareMethodWithBase(
 				false,
 			)
 			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(paramType, p.Name.Location())
+				c.addIdentifierInstance(paramType, p.Name.Location())
 			}
 			p.SetType(paramType)
 			params = append(params, paramType)
@@ -2717,7 +2722,7 @@ func (c *Checker) declareMethodWithBase(
 				false,
 			)
 			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(paramType, p.Name.Location())
+				c.addIdentifierInstance(paramType, p.Name.Location())
 			}
 			p.SetType(paramType)
 			params = append(params, paramType)
@@ -2756,9 +2761,7 @@ func (c *Checker) declareMethodWithBase(
 				kind,
 				false,
 			)
-			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(paramType, p.Name.Location())
-			}
+			c.addIdentifierInstance(paramType, p.Name.Location())
 			p.SetType(paramType)
 			params = append(params, paramType)
 		default:
@@ -3980,7 +3983,7 @@ func (c *Checker) addUseLocationToMethod(method *types.Method, loc *position.Loc
 		return
 	}
 
-	c.LSPData.AddIdentifierInstance(method, loc)
+	c.addIdentifierInstance(method, loc)
 	method.AddUseFile(loc.FilePath)
 
 	methodKey := types.Inspect(method)

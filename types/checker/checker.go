@@ -146,6 +146,7 @@ const (
 	inferClosureThrowTypeFlag
 	generatorFlag
 	unhygienicFlag
+	inExpandedMacroFlag      // the checker is checking nodes inside an expanded macro
 	conditionFlag            // checked expression is a part of an if/unless condition
 	definedMacrosFlag        // indicates that the typechecker has defined some macros
 	replFlag                 // indicates the typechecker should check and compiler code incrementally (REPL)
@@ -1319,51 +1320,54 @@ func (c *Checker) prependTestImports(fileName string, program *ast.ProgramNode) 
 	// Add using Std::Test::* and using Std::Test::Assertions::*
 	if strings.HasSuffix(fileName, ".test") {
 		loc := program.Location().NewLocationFromStart()
+		usingStmt := ast.NewExpressionStatementNode(
+			loc,
+			ast.NewUsingExpressionNode(
+				loc,
+				[]ast.UsingEntryNode{
+					ast.NewUsingAllEntryNode(
+						loc,
+						ast.NewConstantLookupNode(
+							loc,
+							ast.NewPublicConstantNode(
+								loc,
+								"Std",
+							),
+							ast.NewPublicConstantNode(
+								loc,
+								"Test",
+							),
+						),
+					),
+					ast.NewUsingAllEntryNode(
+						loc,
+						ast.NewConstantLookupNode(
+							loc,
+							ast.NewConstantLookupNode(
+								loc,
+								ast.NewPublicConstantNode(
+									loc,
+									"Std",
+								),
+								ast.NewPublicConstantNode(
+									loc,
+									"Test",
+								),
+							),
+							ast.NewPublicConstantNode(
+								loc,
+								"Assertions",
+							),
+						),
+					),
+				},
+			),
+		)
+		usingStmt.SetPrepended(true)
+
 		program.Body = append(
 			[]ast.StatementNode{
-				ast.NewExpressionStatementNode(
-					loc,
-					ast.NewUsingExpressionNode(
-						loc,
-						[]ast.UsingEntryNode{
-							ast.NewUsingAllEntryNode(
-								loc,
-								ast.NewConstantLookupNode(
-									loc,
-									ast.NewPublicConstantNode(
-										loc,
-										"Std",
-									),
-									ast.NewPublicConstantNode(
-										loc,
-										"Test",
-									),
-								),
-							),
-							ast.NewUsingAllEntryNode(
-								loc,
-								ast.NewConstantLookupNode(
-									loc,
-									ast.NewConstantLookupNode(
-										loc,
-										ast.NewPublicConstantNode(
-											loc,
-											"Std",
-										),
-										ast.NewPublicConstantNode(
-											loc,
-											"Test",
-										),
-									),
-									ast.NewPublicConstantNode(
-										loc,
-										"Assertions",
-									),
-								),
-							),
-						},
-					),
-				),
+				usingStmt,
 			},
 			program.Body...,
 		)
@@ -3953,7 +3957,7 @@ func (c *Checker) addUseLocationToInstanceVariable(ivar *types.InstanceVariable,
 		return
 	}
 
-	c.LSPData.AddIdentifierInstance(ivar, loc)
+	c.addIdentifierInstance(ivar, loc)
 	ivar.AddUseFile(loc.FilePath)
 
 	ivarKey := ivar.Identifier(namespace)
@@ -4905,7 +4909,12 @@ func (c *Checker) checkMacroBoundaryNode(node *ast.MacroBoundaryNode) ast.Expres
 	}
 
 	c.pushMacroBoundaryLocalEnv(node.Span())
+
+	prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+	c.flags.SetFlag(inExpandedMacroFlag)
 	resultType, _ := c.checkStatements(&node.Body, false)
+	c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+
 	c.popLocalEnv()
 
 	node.SetType(resultType)
@@ -6779,9 +6788,7 @@ func (c *Checker) checkClosureLiteralNodeInVariableDeclaration(docComment string
 	nameSym := symbol.ToSymbol(name)
 	local := newLocal(docComment, nameSym, closure, true, false, identLocation)
 	c.addLocal(nameSym, local)
-	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(local, identLocation)
-	}
+	c.addIdentifierInstance(local, identLocation)
 
 	returnTypeNode, throwTypeNode := c.checkMethod(
 		closure,
@@ -7300,14 +7307,23 @@ func (c *Checker) resolveSimpleTypeInRoot(name string) types.Type {
 	return nil
 }
 
+func (c *Checker) addIdentifierInstance(identifier types.Identifier, loc *position.Location) {
+	if c.LSPData == nil {
+		return
+	}
+	if c.flags.HasFlag(inExpandedMacroFlag) {
+		return
+	}
+
+	c.LSPData.AddIdentifierInstance(identifier, loc)
+}
+
 // Get the type of the constant with the given name
 func (c *Checker) resolveSimpleConstantInRoot(name string, loc *position.Location) types.Type {
 	root := c.runtimeEnv.Root
 	constant, ok := root.ConstantString(name)
 	if ok {
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(constant, loc)
-		}
+		c.addIdentifierInstance(constant, loc)
 		return constant.Type
 	}
 	return nil
@@ -7327,9 +7343,7 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 		leftConstant, ok := namespace.ConstantString(l.Value)
 		if leftConstant != nil {
 			leftContainerType = leftConstant.Type
-			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(leftConstant, l.Location())
-			}
+			c.addIdentifierInstance(leftConstant, l.Location())
 		}
 		leftContainerName = types.MakeFullConstantName(namespace.Name(), l.Value)
 		if !ok {
@@ -7346,9 +7360,7 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 		leftConstant, ok := namespace.ConstantString(l.Value)
 		if leftConstant != nil {
 			leftContainerType = leftConstant.Type
-			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(leftConstant, l.Location())
-			}
+			c.addIdentifierInstance(leftConstant, l.Location())
 		}
 		leftContainerName = types.MakeFullConstantName(namespace.Name(), l.Value)
 		if !ok {
@@ -7424,9 +7436,7 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 			fullName = constant.FullName()
 		}
 		constantType = constant.Type
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(constant, node.Right.Location())
-		}
+		c.addIdentifierInstance(constant, node.Right.Location())
 	}
 	if !ok && !firstCall {
 		placeholder := types.NewNamespacePlaceholder(fullName)
@@ -7516,9 +7526,7 @@ func (c *Checker) _resolveConstantLookupForNamespaceDeclaration(node *ast.Consta
 		namespace := c.currentConstScope().container
 		leftConstant, ok := namespace.ConstantString(l.Value)
 		if leftConstant != nil {
-			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(leftConstant, l.Location())
-			}
+			c.addIdentifierInstance(leftConstant, l.Location())
 			leftContainerType = leftConstant.Type
 		}
 		leftContainerName = types.MakeFullConstantName(namespace.Name(), l.Value)
@@ -7535,9 +7543,7 @@ func (c *Checker) _resolveConstantLookupForNamespaceDeclaration(node *ast.Consta
 		namespace := c.currentConstScope().container
 		leftConstant, ok := namespace.ConstantString(l.Value)
 		if leftConstant != nil {
-			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(leftConstant, l.Location())
-			}
+			c.addIdentifierInstance(leftConstant, l.Location())
 			leftContainerType = leftConstant.Type
 		}
 		leftContainerName = types.MakeFullConstantName(namespace.Name(), l.Value)
@@ -7612,9 +7618,7 @@ func (c *Checker) _resolveConstantLookupForNamespaceDeclaration(node *ast.Consta
 	var constantType types.Type
 	if ok {
 		constantType = constant.Type
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(constant, node.Right.Location())
-		}
+		c.addIdentifierInstance(constant, node.Right.Location())
 	}
 	if !ok && !firstCall {
 		placeholder := types.NewNamespacePlaceholder(constantName)
@@ -7644,9 +7648,7 @@ func (c *Checker) _resolveConstantLookupForConstantDeclaration(node *ast.Constan
 			node.SetType(types.Untyped{})
 			return nil, nil, ""
 		}
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(leftConstant, l.Location())
-		}
+		c.addIdentifierInstance(leftConstant, l.Location())
 		leftContainerType = leftConstant.Type
 	case *ast.PrivateConstantNode:
 		namespace := c.currentConstScope().container
@@ -7657,9 +7659,7 @@ func (c *Checker) _resolveConstantLookupForConstantDeclaration(node *ast.Constan
 			node.SetType(types.Untyped{})
 			return nil, nil, ""
 		}
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(leftConstant, l.Location())
-		}
+		c.addIdentifierInstance(leftConstant, l.Location())
 		leftContainerType = leftConstant.Type
 	case nil:
 		leftContainerType = c.runtimeEnv.Root
@@ -7727,9 +7727,7 @@ func (c *Checker) _resolveConstantLookupForConstantDeclaration(node *ast.Constan
 	var constantType types.Type
 	if ok {
 		constantType = constant.Type
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(constant, node.Right.Location())
-		}
+		c.addIdentifierInstance(constant, node.Right.Location())
 	}
 	if !ok && !firstCall {
 		c.addUndefinedNamespaceError(rightName, node.Right.Location())
@@ -7752,9 +7750,7 @@ func (c *Checker) resolveSimpleConstantForSetter(name string, loc *position.Loca
 	}
 
 	if ok {
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(constant, loc)
-		}
+		c.addIdentifierInstance(constant, loc)
 		return namespace, constant.Type, constant.FullName()
 	}
 	return namespace, nil, fullName
@@ -7877,9 +7873,7 @@ func (c *Checker) resolveType(name string, location *position.Location) (*types.
 		}
 
 		if c.checkIfTypeParameterIsAllowed(constant.Type, location) {
-			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(constant, location)
-			}
+			c.addIdentifierInstance(constant, location)
 			return constant, fullName
 		}
 		return nil, fullName
@@ -8070,9 +8064,7 @@ func (c *Checker) resolveConstantLookupType(node *ast.ConstantLookupNode) (*type
 	if !c.checkTypeIfNecessary(typeName, node.Right.Location()) {
 		return nil, typeName
 	}
-	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(subtype, node.Right.Location())
-	}
+	c.addIdentifierInstance(subtype, node.Right.Location())
 	return subtype, typeName
 }
 
@@ -8346,7 +8338,7 @@ func (c *Checker) checkSimpleConstantType(name string, location *position.Locati
 	constant.AddUseFile(location.FilePath)
 	if c.LSPData != nil {
 		c.LSPData.AddUse(name, location)
-		c.LSPData.AddIdentifierInstance(constant, location)
+		c.addIdentifierInstance(constant, location)
 	}
 	return c.resolveGenericType(constant.Type, location)
 }
@@ -8440,7 +8432,12 @@ func (c *Checker) checkTypeNode(node ast.TypeNode) ast.TypeNode {
 		return n
 	case *ast.MacroBoundaryNode:
 		stmt := n.Body[0].(*ast.TypeStatementNode)
+
+		prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+		c.flags.SetFlag(inExpandedMacroFlag)
 		typeNode := c.checkTypeNode(stmt.TypeNode)
+		c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+
 		stmt.TypeNode = typeNode
 		n.SetType(c.TypeOf(typeNode))
 		return n
@@ -8754,9 +8751,7 @@ func (c *Checker) checkIdentifier(value string, loc *position.Location) (*Local,
 	}
 
 	local.AppendUse(loc)
-	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(local, loc)
-	}
+	c.addIdentifierInstance(local, loc)
 	if !local.initialised {
 		c.addUninitialisedLocalError(value, loc)
 	}
@@ -8964,9 +8959,7 @@ func (c *Checker) checkSignatureOfInstanceVariableDeclaration(node *ast.Instance
 		declaredType = c.TypeOf(declaredTypeNode)
 		node.TypeNode = declaredTypeNode
 		if ivar != nil {
-			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(ivar, node.Name.Location())
-			}
+			c.addIdentifierInstance(ivar, node.Name.Location())
 
 			if ivar.SingleAssignment != false {
 				c.addRedeclareInstanceValueAsVariableError(name, ivarNamespace, node.Location())
@@ -9016,9 +9009,7 @@ func (c *Checker) checkSignatureOfInstanceVariableDeclaration(node *ast.Instance
 	}
 	node.SetType(declaredType)
 	ivar = c.declareInstanceVariable(symbol.ToSymbol(name), declaredType, node.DocComment(), false, node.Location(), node.Location())
-	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(ivar, node.Name.Location())
-	}
+	c.addIdentifierInstance(ivar, node.Name.Location())
 }
 
 func (c *Checker) checkSignatureOfInstanceValueDeclaration(node *ast.InstanceValueDeclarationNode) {
@@ -9048,9 +9039,7 @@ func (c *Checker) checkSignatureOfInstanceValueDeclaration(node *ast.InstanceVal
 		declaredType = c.TypeOf(declaredTypeNode)
 		node.TypeNode = declaredTypeNode
 		if ivar != nil {
-			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(ivar, node.Name.Location())
-			}
+			c.addIdentifierInstance(ivar, node.Name.Location())
 
 			if ivar.SingleAssignment != true {
 				c.addRedeclareInstanceVariableAsValueError(name, ivarNamespace, node.Location())
@@ -9101,9 +9090,7 @@ func (c *Checker) checkSignatureOfInstanceValueDeclaration(node *ast.InstanceVal
 
 	node.SetType(declaredType)
 	ivar = c.declareInstanceVariable(symbol.ToSymbol(name), declaredType, node.DocComment(), true, node.Location(), node.Location())
-	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(ivar, node.Name.Location())
-	}
+	c.addIdentifierInstance(ivar, node.Name.Location())
 }
 
 func (c *Checker) checkLocalDeclaration(
@@ -9122,9 +9109,7 @@ func (c *Checker) checkLocalDeclaration(
 	nameSym := symbol.ToSymbol(name)
 	if variable := c.getLocal(name); variable != nil {
 		variable.AppendUse(identLocation)
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(variable, identLocation)
-		}
+		c.addIdentifierInstance(variable, identLocation)
 		c.addFailure(
 			fmt.Sprintf("cannot redeclare local `%s`", name),
 			location,
@@ -9154,9 +9139,7 @@ func (c *Checker) checkLocalDeclaration(
 				nameSym,
 				local,
 			)
-			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(local, identLocation)
-			}
+			c.addIdentifierInstance(local, identLocation)
 			return initialiser, typeNode, types.Untyped{}
 		}
 
@@ -9175,9 +9158,7 @@ func (c *Checker) checkLocalDeclaration(
 			nameSym,
 			local,
 		)
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(local, identLocation)
-		}
+		c.addIdentifierInstance(local, identLocation)
 		return initialiser, declaredTypeNode, types.Void{}
 	}
 
@@ -9214,9 +9195,7 @@ func (c *Checker) checkLocalDeclaration(
 			identLocation,
 		)
 		c.addLocal(nameSym, local)
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(local, identLocation)
-		}
+		c.addIdentifierInstance(local, identLocation)
 		return init, nil, actualType
 	}
 
@@ -9233,9 +9212,7 @@ func (c *Checker) checkLocalDeclaration(
 		singleAssignment,
 		identLocation,
 	)
-	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(local, identLocation)
-	}
+	c.addIdentifierInstance(local, identLocation)
 
 	var earlierInitialisation bool
 	// if the value assigned is a closure literal
@@ -10127,7 +10104,7 @@ func (c *Checker) hoistStructDeclaration(structNode *ast.StructDeclarationNode) 
 	)
 	if c.LSPData != nil {
 		c.LSPData.AddHashInput("class %s", class.Name())
-		c.LSPData.AddIdentifierInstance(class, c.constantLocation(structNode.Constant))
+		c.addIdentifierInstance(class, c.constantLocation(structNode.Constant))
 	}
 
 	if c.IsHeader() {
@@ -10256,7 +10233,7 @@ func (c *Checker) hoistModuleDeclarationWithFunc(node *ast.ModuleDeclarationNode
 		}
 		if c.LSPData != nil {
 			c.LSPData.HashInput.Add(module.InspectSignature())
-			c.LSPData.AddIdentifierInstance(module, c.constantLocation(node.Constant))
+			c.addIdentifierInstance(module, c.constantLocation(node.Constant))
 		}
 		node.SetType(module)
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
@@ -10309,9 +10286,7 @@ func (c *Checker) hoistClassDeclarationWithFunc(node *ast.ClassDeclarationNode, 
 		if c.IsHeader() {
 			class.SetNative(true)
 		}
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(class, c.constantLocation(node.Constant))
-		}
+		c.addIdentifierInstance(class, c.constantLocation(node.Constant))
 		node.SetType(class)
 		c.registerNamespaceDeclarationCheck(fullConstantName, node, class, c.IsHeader())
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
@@ -10361,9 +10336,7 @@ func (c *Checker) hoistMixinDeclarationWithFunc(node *ast.MixinDeclarationNode, 
 		if c.IsHeader() {
 			mixin.SetNative(true)
 		}
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(mixin, c.constantLocation(node.Constant))
-		}
+		c.addIdentifierInstance(mixin, c.constantLocation(node.Constant))
 		c.registerNamespaceDeclarationCheck(fullConstantName, node, mixin, c.IsHeader())
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
 	}
@@ -10408,9 +10381,7 @@ func (c *Checker) hoistInterfaceDeclarationWithFunc(node *ast.InterfaceDeclarati
 			node.Location(),
 		)
 		node.SetType(iface)
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(iface, c.constantLocation(node.Constant))
-		}
+		c.addIdentifierInstance(iface, c.constantLocation(node.Constant))
 		c.registerNamespaceDeclarationCheck(fullConstantName, node, iface, c.IsHeader())
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
 	}
@@ -10538,7 +10509,12 @@ func (c *Checker) hoistNamespaceDefinitionsAndMacros(statements []ast.StatementN
 			case *ast.StructDeclarationNode:
 				stmt.Expression = c.hoistStructDeclaration(expr)
 			case *ast.MacroBoundaryNode:
+				prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+				c.flags.SetFlag(inExpandedMacroFlag)
+
 				c.hoistNamespaceDefinitionsAndMacros(expr.Body)
+
+				c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
 			case *ast.DoExpressionNode:
 				c.hoistNamespaceDefinitionsAndMacros(expr.Body)
 			case *ast.MacroDefinitionNode:

@@ -503,6 +503,7 @@ func (c *Checker) checkObjectPattern(node *ast.ObjectPatternNode, typ types.Type
 		node.ObjectType.Location(),
 		fullName,
 	)
+	node.ObjectType.SetType(constType)
 
 	var classOrMixin types.Namespace
 	switch t := constType.(type) {
@@ -950,18 +951,14 @@ func (c *Checker) checkIdentifierPattern(name string, valueType, patternType typ
 			local = newLocal("", nameSym, varType, true, false, location)
 		}
 		local.AppendUse(location)
-		if c.LSPData != nil {
-			c.LSPData.AddIdentifierInstance(local, location)
-		}
+		c.addIdentifierInstance(local, location)
 		c.addLocal(nameSym, local)
 		return patternType
 	}
 
 	variable.initialised = true
 	variable.AppendUse(location)
-	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(variable, location)
-	}
+	c.addIdentifierInstance(variable, location)
 	if variable.singleAssignment {
 		c.addValueReassignedError(name, location)
 		return variable.typ

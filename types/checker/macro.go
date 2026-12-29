@@ -217,7 +217,12 @@ func (c *Checker) expandTopLevelMacrosInExpression(expr ast.ExpressionNode) ast.
 	case *ast.UsingExpressionNode:
 		c.checkUsingExpressionForMacros(expr)
 	case *ast.MacroBoundaryNode:
+		prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+		c.flags.SetFlag(inExpandedMacroFlag)
+
 		c.expandTopLevelMacros(expr.Body)
+
+		c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
 	case *ast.DoExpressionNode:
 		c.expandTopLevelMacros(expr.Body)
 	case *ast.ModuleDeclarationNode:
@@ -247,14 +252,27 @@ func (c *Checker) expandTopLevelMacrosInExpression(expr ast.ExpressionNode) ast.
 		if result == nil {
 			return expr
 		}
-		return c.expandTopLevelMacrosInExpression(result.(ast.ExpressionNode))
+		prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+		c.flags.SetFlag(inExpandedMacroFlag)
+
+		resultExpr := c.expandTopLevelMacrosInExpression(result.(ast.ExpressionNode))
+
+		c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+		return resultExpr
 	case *ast.ScopedMacroCallNode:
 		result := c.checkScopedMacroCallNode(expr)
 		expr.SetType(types.Untyped{})
 		if result == nil {
 			return expr
 		}
-		return c.expandTopLevelMacrosInExpression(result.(ast.ExpressionNode))
+
+		prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+		c.flags.SetFlag(inExpandedMacroFlag)
+
+		resultExpr := c.expandTopLevelMacrosInExpression(result.(ast.ExpressionNode))
+
+		c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+		return resultExpr
 	case *ast.InstanceVariableDeclarationNode,
 		*ast.SetterDeclarationNode, *ast.AttrDeclarationNode:
 		namespace := c.currentMethodScope().container
@@ -428,7 +446,7 @@ func (c *Checker) expandMacro(macro *types.Method, kind ast.MacroKind, posArgs [
 	c.state = ds.NewMutexBox(SuccessState)
 
 	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(macro, loc)
+		c.addIdentifierInstance(macro, loc)
 		macro.AddUseFile(loc.FilePath)
 		c.LSPData.AddUse(macro.IdentifierName(), loc)
 	}
@@ -883,9 +901,7 @@ func (c *Checker) hoistMacroDefinition(node *ast.MacroDefinitionNode) {
 
 	macro.Node = node
 	node.SetType(macro)
-	if c.LSPData != nil {
-		c.LSPData.AddIdentifierInstance(macro, node.Name.Location())
-	}
+	c.addIdentifierInstance(macro, node.Name.Location())
 	c.registerMacroCheck(macro, node)
 }
 
@@ -1050,9 +1066,7 @@ func (c *Checker) declareMacro(
 				kind,
 				false,
 			)
-			if c.LSPData != nil {
-				c.LSPData.AddIdentifierInstance(paramType, p.Name.Location())
-			}
+			c.addIdentifierInstance(paramType, p.Name.Location())
 			p.SetType(paramType)
 			params = append(params, paramType)
 		default:
@@ -1161,7 +1175,14 @@ func (c *Checker) checkMacroCallNodeForExpression(node *ast.MacroCallNode) ast.E
 	if result == nil {
 		return node
 	}
-	return c.checkExpression(result.(ast.ExpressionNode))
+
+	prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+	c.flags.SetFlag(inExpandedMacroFlag)
+
+	resultExpr := c.checkExpression(result.(ast.ExpressionNode))
+
+	c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	return resultExpr
 }
 
 func (c *Checker) checkMacroCallNodeForType(node *ast.MacroCallNode) ast.TypeNode {
@@ -1174,7 +1195,14 @@ func (c *Checker) checkMacroCallNodeForType(node *ast.MacroCallNode) ast.TypeNod
 	if result == nil {
 		return node
 	}
-	return c.checkTypeNode(result.(ast.TypeNode))
+
+	prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+	c.flags.SetFlag(inExpandedMacroFlag)
+
+	resultExpr := c.checkTypeNode(result.(ast.TypeNode))
+
+	c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	return resultExpr
 }
 
 func (c *Checker) checkMacroCallNodeForPattern(node *ast.MacroCallNode, matchedType types.Type) (ast.PatternNode, types.Type) {
@@ -1187,7 +1215,14 @@ func (c *Checker) checkMacroCallNodeForPattern(node *ast.MacroCallNode, matchedT
 	if result == nil {
 		return node, types.Never{}
 	}
-	return c.checkPattern(result.(ast.PatternNode), matchedType)
+
+	prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+	c.flags.SetFlag(inExpandedMacroFlag)
+
+	resultPattern, capturedType := c.checkPattern(result.(ast.PatternNode), matchedType)
+
+	c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	return resultPattern, capturedType
 }
 
 func (c *Checker) addMacroInMacroError(loc *position.Location) {
@@ -1259,7 +1294,14 @@ func (c *Checker) checkScopedMacroCallNodeForExpression(node *ast.ScopedMacroCal
 	if result == nil {
 		return node
 	}
-	return c.checkExpression(result.(ast.ExpressionNode))
+
+	prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+	c.flags.SetFlag(inExpandedMacroFlag)
+
+	resultExpr := c.checkExpression(result.(ast.ExpressionNode))
+
+	c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	return resultExpr
 }
 
 func (c *Checker) checkScopedMacroCallNodeForType(node *ast.ScopedMacroCallNode) ast.TypeNode {
@@ -1272,7 +1314,14 @@ func (c *Checker) checkScopedMacroCallNodeForType(node *ast.ScopedMacroCallNode)
 	if result == nil {
 		return node
 	}
-	return c.checkTypeNode(result.(ast.TypeNode))
+
+	prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+	c.flags.SetFlag(inExpandedMacroFlag)
+
+	resultType := c.checkTypeNode(result.(ast.TypeNode))
+
+	c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	return resultType
 }
 
 func (c *Checker) checkScopedMacroCallNodeForPattern(node *ast.ScopedMacroCallNode, matchedType types.Type) (ast.PatternNode, types.Type) {
@@ -1285,7 +1334,14 @@ func (c *Checker) checkScopedMacroCallNodeForPattern(node *ast.ScopedMacroCallNo
 	if result == nil {
 		return node, types.Never{}
 	}
-	return c.checkPattern(result.(ast.PatternNode), matchedType)
+
+	prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+	c.flags.SetFlag(inExpandedMacroFlag)
+
+	resultPattern, capturedType := c.checkPattern(result.(ast.PatternNode), matchedType)
+
+	c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	return resultPattern, capturedType
 }
 
 func (c *Checker) checkReceiverlessMacroCallNode(node *ast.ReceiverlessMacroCallNode) ast.Node {
@@ -1320,7 +1376,14 @@ func (c *Checker) checkReceiverlessMacroCallNodeForExpression(node *ast.Receiver
 	if result == nil {
 		return node
 	}
-	return c.checkExpression(result.(ast.ExpressionNode))
+
+	prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+	c.flags.SetFlag(inExpandedMacroFlag)
+
+	resultExpr := c.checkExpression(result.(ast.ExpressionNode))
+
+	c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	return resultExpr
 }
 
 func (c *Checker) checkReceiverlessMacroCallNodeForType(node *ast.ReceiverlessMacroCallNode) ast.TypeNode {
@@ -1333,7 +1396,14 @@ func (c *Checker) checkReceiverlessMacroCallNodeForType(node *ast.ReceiverlessMa
 	if result == nil {
 		return node
 	}
-	return c.checkTypeNode(result.(ast.TypeNode))
+
+	prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+	c.flags.SetFlag(inExpandedMacroFlag)
+
+	resultType := c.checkTypeNode(result.(ast.TypeNode))
+
+	c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	return resultType
 }
 
 func (c *Checker) checkReceiverlessMacroCallNodeForPattern(node *ast.ReceiverlessMacroCallNode, matchedType types.Type) (ast.PatternNode, types.Type) {
@@ -1346,7 +1416,14 @@ func (c *Checker) checkReceiverlessMacroCallNodeForPattern(node *ast.Receiverles
 	if result == nil {
 		return node, types.Never{}
 	}
-	return c.checkPattern(result.(ast.PatternNode), matchedType)
+
+	prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+	c.flags.SetFlag(inExpandedMacroFlag)
+
+	resultPattern, capturedType := c.checkPattern(result.(ast.PatternNode), matchedType)
+
+	c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	return resultPattern, capturedType
 }
 
 func CompileNode(node ast.ExpressionNode) (*vm.BytecodeFunction, value.Value) {

@@ -126,6 +126,10 @@ func (n *PublicConstantNode) LaxEqual(other value.Value) bool {
 var PublicConstantRegexp = regexp.MustCompile(`^\p{Lu}[\p{L}\p{N}_]*$`)
 
 func (n *PublicConstantNode) String() string {
+	if n.typ != nil {
+		return n.Value
+	}
+
 	if PublicConstantRegexp.MatchString(n.Value) {
 		return n.Value
 	}

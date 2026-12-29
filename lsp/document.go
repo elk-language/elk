@@ -78,11 +78,11 @@ fileGroupLoop:
 			break identLoop
 		}
 
+		file, _ := l.fileCache.Map.Get(filename)
+		syntaxNode := file.ParsedNode
+
 		if hoverMethod, ok := hoverIdent.(*types.Method); ok && hoverMethod.IsMacro() {
 			// hovered over a macro, add the expanded AST
-			file, _ := l.fileCache.Map.Get(filename)
-			syntaxNode := file.ParsedNode
-
 			macroNode := narrowestMacroNodeAtOffset(syntaxNode, offset)
 			if macroNode != nil {
 				expandedNode := narrowestSurroundingNode(typedNode, macroNode.Span())
@@ -95,7 +95,8 @@ fileGroupLoop:
 			}
 		}
 
-		narrowestTypedNode := narrowestNodeAtOffset(typedNode, offset)
+		narrowestSyntaxNode := narrowestNodeAtOffset(syntaxNode, offset)
+		narrowestTypedNode := narrowestSurroundingNode(typedNode, narrowestSyntaxNode.Span())
 
 		if narrowestTypedNode != nil && nodeTypeIsHoverable(narrowestTypedNode) {
 			typ := fileGroup.checker.TypeOf(narrowestTypedNode)
@@ -159,7 +160,8 @@ func narrowestSurroundingNode(root ast.Node, span *position.Span) ast.Node {
 			}
 
 			loc := node.Location()
-			if loc == nil || !loc.SpanIsWithin(span) {
+			locRoot := loc.Root()
+			if loc == nil || loc.FilePath != locRoot.FilePath || !locRoot.SpanIsWithin(span) {
 				return ast.TraverseSkip
 			}
 
@@ -168,7 +170,7 @@ func narrowestSurroundingNode(root ast.Node, span *position.Span) ast.Node {
 				return ast.TraverseContinue
 			}
 
-			if node.Location().ByteCount() < narrowest.Location().ByteCount() {
+			if node.Location().Root().ByteCount() < narrowest.Location().Root().ByteCount() {
 				narrowest = node
 			}
 
