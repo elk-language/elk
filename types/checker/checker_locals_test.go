@@ -156,7 +156,7 @@ func TestVariableAssignment(t *testing.T) {
 				a += "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(31, 3, 10), P(35, 3, 14)), "method `+` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(29, 3, 8)), "method `+` is not defined on type `Std::Object`"),
 			},
 		},
 
@@ -181,7 +181,7 @@ func TestVariableAssignment(t *testing.T) {
 				a -= "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(31, 3, 10), P(35, 3, 14)), "method `-` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(29, 3, 8)), "method `-` is not defined on type `Std::Object`"),
 			},
 		},
 
@@ -206,7 +206,7 @@ func TestVariableAssignment(t *testing.T) {
 				a *= "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(31, 3, 10), P(35, 3, 14)), "method `*` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(29, 3, 8)), "method `*` is not defined on type `Std::Object`"),
 			},
 		},
 
@@ -231,7 +231,7 @@ func TestVariableAssignment(t *testing.T) {
 				a /= "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(31, 3, 10), P(35, 3, 14)), "method `/` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(29, 3, 8)), "method `/` is not defined on type `Std::Object`"),
 			},
 		},
 
@@ -256,7 +256,7 @@ func TestVariableAssignment(t *testing.T) {
 				a **= "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(32, 3, 11), P(36, 3, 15)), "method `**` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(30, 3, 9)), "method `**` is not defined on type `Std::Object`"),
 			},
 		},
 
@@ -281,7 +281,7 @@ func TestVariableAssignment(t *testing.T) {
 				a %= "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(31, 3, 10), P(35, 3, 14)), "method `%` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(29, 3, 8)), "method `%` is not defined on type `Std::Object`"),
 			},
 		},
 
@@ -306,7 +306,7 @@ func TestVariableAssignment(t *testing.T) {
 				a &= "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(31, 3, 10), P(35, 3, 14)), "method `&` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(29, 3, 8)), "method `&` is not defined on type `Std::Object`"),
 			},
 		},
 
@@ -331,7 +331,7 @@ func TestVariableAssignment(t *testing.T) {
 				a |= "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(31, 3, 10), P(35, 3, 14)), "method `|` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(29, 3, 8)), "method `|` is not defined on type `Std::Object`"),
 			},
 		},
 
@@ -356,7 +356,7 @@ func TestVariableAssignment(t *testing.T) {
 				a ^= "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(31, 3, 10), P(35, 3, 14)), "method `^` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(29, 3, 8)), "method `^` is not defined on type `Std::Object`"),
 			},
 		},
 
@@ -381,7 +381,7 @@ func TestVariableAssignment(t *testing.T) {
 				a <<= "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(32, 3, 11), P(36, 3, 15)), "method `<<` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(30, 3, 9)), "method `<<` is not defined on type `Std::Object`"),
 			},
 		},
 
@@ -406,7 +406,7 @@ func TestVariableAssignment(t *testing.T) {
 				a >>= "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(32, 3, 11), P(36, 3, 15)), "method `>>` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(30, 3, 9)), "method `>>` is not defined on type `Std::Object`"),
 			},
 		},
 
@@ -431,7 +431,7 @@ func TestVariableAssignment(t *testing.T) {
 				a >>>= "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(33, 3, 12), P(37, 3, 16)), "method `>>>` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(31, 3, 10)), "method `>>>` is not defined on type `Std::Object`"),
 			},
 		},
 
@@ -456,7 +456,7 @@ func TestVariableAssignment(t *testing.T) {
 				a <<<= "bar"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(33, 3, 12), P(37, 3, 16)), "method `<<<` is not defined on type `Std::Object`"),
+				diagnostic.NewFailure(L("<main>", P(28, 3, 7), P(31, 3, 10)), "method `<<<` is not defined on type `Std::Object`"),
 			},
 		},
 	}

@@ -984,7 +984,7 @@ func TestStringLiteralPattern(t *testing.T) {
 				var "hello${1 + 2i8}" as a = b
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(34, 3, 17), P(40, 3, 23)),
+				diagnostic.NewFailure(L("<main>", P(36, 3, 19), P(36, 3, 19)),
 					"no overload of `+` matches the given arguments\n  signature: `def +(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def +@1(other: Std::Int): Std::Int`\n             `def +@2(other: Std::Float): Std::Float`\n             `def +@3(other: Std::BigFloat): Std::BigFloat`"),
 			},
 		},
@@ -1040,7 +1040,7 @@ func TestSymbolLiteralPattern(t *testing.T) {
 			`,
 			err: diagnostic.DiagnosticList{
 				diagnostic.NewFailure(
-					L("<main>", P(34, 3, 18), P(40, 3, 24)),
+					L("<main>", P(36, 3, 20), P(36, 3, 20)),
 					"no overload of `+` matches the given arguments\n  signature: `def +(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def +@1(other: Std::Int): Std::Int`\n             `def +@2(other: Std::Float): Std::Float`\n             `def +@3(other: Std::BigFloat): Std::BigFloat`",
 				),
 			},

@@ -32,6 +32,8 @@ func IdentifierToString(ident IdentifierNode) string {
 		return ident.Value
 	case *PrivateIdentifierNode:
 		return ident.Value
+	case *MacroArgumentNode:
+		return IdentifierToString(ident.Expression.(IdentifierNode))
 	}
 
 	return ""

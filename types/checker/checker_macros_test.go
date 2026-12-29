@@ -361,7 +361,7 @@ func TestExpandMacro(t *testing.T) {
 			err: diagnostic.DiagnosticList{
 				diagnostic.NewFailure(LP("<main>", P(175, 13, 5), P(179, 13, 9), L("<main>", P(82, 6, 7), P(152, 10, 9))), "class definitions cannot appear in this context"),
 				diagnostic.NewFailure(LP("<main>", P(175, 13, 5), P(179, 13, 9), L("<main>", P(103, 7, 8), P(142, 9, 10))), "method definitions cannot appear in this context"),
-				diagnostic.NewFailure(L("<main>", P(175, 13, 5), P(189, 13, 19)), "method `+` is not defined on type `Std::Nil`"),
+				diagnostic.NewFailure(L("<main>", P(187, 13, 17), P(187, 13, 17)), "method `+` is not defined on type `Std::Nil`"),
 				diagnostic.NewFailure(L("<main>", P(201, 15, 10), P(203, 15, 12)), "undefined type `Bar`"),
 			},
 		},

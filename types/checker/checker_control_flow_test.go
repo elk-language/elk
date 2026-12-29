@@ -18,7 +18,7 @@ func TestGoExpression(t *testing.T) {
 				b
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(24, 4, 6), P(32, 4, 14)), "no overload of `+` matches the given arguments\n  signature: `def +(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def +@1(other: Std::Int): Std::Int`\n             `def +@2(other: Std::Float): Std::Float`\n             `def +@3(other: Std::BigFloat): Std::BigFloat`"),
+				diagnostic.NewFailure(L("<main>", P(26, 4, 8), P(26, 4, 8)), "no overload of `+` matches the given arguments\n  signature: `def +(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def +@1(other: Std::Int): Std::Int`\n             `def +@2(other: Std::Float): Std::Float`\n             `def +@3(other: Std::BigFloat): Std::BigFloat`"),
 				diagnostic.NewFailure(L("<main>", P(58, 7, 5), P(58, 7, 5)), "undefined local `b`"),
 			},
 		},
@@ -55,11 +55,11 @@ func TestDoCatchExpression(t *testing.T) {
 			`,
 			err: diagnostic.DiagnosticList{
 				diagnostic.NewFailure(
-					L("<main>", P(63, 7, 6), P(71, 7, 14)),
+					L("<main>", P(65, 7, 8), P(65, 7, 8)),
 					"no overload of `-` matches the given arguments\n  signature: `def -(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def -@1(other: Std::Int): Std::Int`\n             `def -@2(other: Std::Float): Std::Float`\n             `def -@3(other: Std::BigFloat): Std::BigFloat`",
 				),
 				diagnostic.NewFailure(
-					L("<main>", P(24, 4, 6), P(32, 4, 14)),
+					L("<main>", P(26, 4, 8), P(26, 4, 8)),
 					"no overload of `+` matches the given arguments\n  signature: `def +(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def +@1(other: Std::Int): Std::Int`\n             `def +@2(other: Std::Float): Std::Float`\n             `def +@3(other: Std::BigFloat): Std::BigFloat`",
 				),
 				diagnostic.NewFailure(
@@ -85,15 +85,15 @@ func TestDoCatchExpression(t *testing.T) {
 			`,
 			err: diagnostic.DiagnosticList{
 				diagnostic.NewFailure(
-					L("<main>", P(70, 7, 6), P(78, 7, 14)),
+					L("<main>", P(72, 7, 8), P(72, 7, 8)),
 					"no overload of `-` matches the given arguments\n  signature: `def -(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def -@1(other: Std::Int): Std::Int`\n             `def -@2(other: Std::Float): Std::Float`\n             `def -@3(other: Std::BigFloat): Std::BigFloat`",
 				),
 				diagnostic.NewFailure(
-					L("<main>", P(116, 10, 6), P(124, 10, 14)),
+					L("<main>", P(118, 10, 8), P(118, 10, 8)),
 					"no overload of `*` matches the given arguments\n  signature: `def *(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def *@1(other: Std::Int): Std::Int`\n             `def *@2(other: Std::Float): Std::Float`\n             `def *@3(other: Std::BigFloat): Std::BigFloat`",
 				),
 				diagnostic.NewFailure(
-					L("<main>", P(24, 4, 6), P(32, 4, 14)),
+					L("<main>", P(26, 4, 8), P(26, 4, 8)),
 					"no overload of `+` matches the given arguments\n  signature: `def +(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def +@1(other: Std::Int): Std::Int`\n             `def +@2(other: Std::Float): Std::Float`\n             `def +@3(other: Std::BigFloat): Std::BigFloat`",
 				),
 				diagnostic.NewFailure(
@@ -643,7 +643,7 @@ func TestSelectExpression(t *testing.T) {
 				end
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(71, 5, 10), P(78, 5, 17)), "method `<<` is not defined on type `Std::ReadChannel[Std::Int]`"),
+				diagnostic.NewFailure(L("<main>", P(75, 5, 14), P(76, 5, 15)), "method `<<` is not defined on type `Std::ReadChannel[Std::Int]`"),
 				diagnostic.NewFailure(L("<main>", P(71, 5, 10), P(78, 5, 17)), "invalid push target in select case, expected a writable channel, got: `Std::ReadChannel[Std::Int]`"),
 			},
 		},
@@ -657,7 +657,7 @@ func TestSelectExpression(t *testing.T) {
 			`,
 			err: diagnostic.DiagnosticList{
 				diagnostic.NewFailure(L("<main>", P(48, 4, 10), P(54, 4, 16)), "invalid binary expression in select case, expected a channel push `<<`, got: >>"),
-				diagnostic.NewFailure(L("<main>", P(48, 4, 10), P(54, 4, 16)), "method `>>` is not defined on type `Std::Channel[Std::Int]`"),
+				diagnostic.NewFailure(L("<main>", P(51, 4, 13), P(52, 4, 14)), "method `>>` is not defined on type `Std::Channel[Std::Int]`"),
 			},
 		},
 		"cannot have any expression in case": {
@@ -1887,7 +1887,7 @@ func TestModifierForInExpression(t *testing.T) {
 				key + value for Pair(key, value) in { foo: "bar", baz: "lol" }
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(5, 2, 5), P(15, 2, 15)), "method `+` is not defined on type `Std::Symbol`"),
+				diagnostic.NewFailure(L("<main>", P(9, 2, 9), P(9, 2, 9)), "method `+` is not defined on type `Std::Symbol`"),
 			},
 		},
 	}

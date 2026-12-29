@@ -230,7 +230,7 @@ func (c *Checker) checkNamedType(node *ast.TypeDefinitionNode) bool {
 	namedType.Type = typ
 
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput(namedType.InspectSignature())
+		c.LSPData.HashInput.Add(namedType.InspectSignature())
 	}
 
 	return true
@@ -277,7 +277,7 @@ func (c *Checker) checkGenericNamedType(node *ast.GenericTypeDefinitionNode) boo
 	namedType.TypeParameters = typeParams
 
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput(namedType.InspectSignature())
+		c.LSPData.HashInput.Add(namedType.InspectSignature())
 	}
 
 	c.mode = prevMode
@@ -643,7 +643,7 @@ func (c *Checker) checkInterfaceTypeParameters(node *ast.InterfaceDeclarationNod
 	iface.Checked = true
 
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput(iface.InspectSignature())
+		c.LSPData.HashInput.Add(iface.InspectSignature())
 	}
 
 	c.popConstScope(node.Span().EndPos)
@@ -669,7 +669,7 @@ func (c *Checker) checkMixinTypeParameters(node *ast.MixinDeclarationNode) {
 	mixin.Checked = true
 
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput(mixin.InspectSignature())
+		c.LSPData.HashInput.Add(mixin.InspectSignature())
 	}
 
 	c.popConstScope(node.Span().EndPos)
@@ -913,7 +913,7 @@ superclassSwitch:
 		)
 	}
 	if c.LSPData != nil {
-		c.LSPData.AddHashInput(class.InspectSignature())
+		c.LSPData.HashInput.Add(class.InspectSignature())
 	}
 
 	class.Checked = true

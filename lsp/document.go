@@ -32,7 +32,16 @@ func (l *lsp) handleTextDocumentHoverRequest(msg *schema.ReceivedMessage) {
 
 	pos := request.Params.Position
 	filename := l.lspURIToFilePath(request.Params.TextDocument.URI)
-	file, _ := l.fileCache.Map.Get(filename)
+	file, ok := l.fileCache.Map.Get(filename)
+	if !ok {
+		l.logger.Warn("hover for nonexistent document", "filename", filename)
+		l.addWriteMessageTask(&schema.TextDocumentHoverResponse{
+			JSONRPC: "2.0",
+			ID:      msg.Base.ID,
+			Result:  nil,
+		})
+		return
+	}
 	file.Lock()
 
 	var hover *schema.Hover

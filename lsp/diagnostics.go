@@ -80,8 +80,10 @@ func (l *lsp) diagnosticToLSP(diagnostic *diagnostic.Diagnostic, file *File) *sc
 			relatedInformation,
 			l.locationToDiagnosticRelatedInformation(parent, file, parentIndex),
 		)
+		parent = parent.Parent
 		parentIndex++
 	}
+	result.RelatedInformation = relatedInformation
 
 	return result
 }

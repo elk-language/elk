@@ -1685,7 +1685,7 @@ func TestMethodDefinition(t *testing.T) {
 				end
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(119, 10, 7), P(125, 10, 13)), "cannot perform an impure operation in a pure context"),
+				diagnostic.NewFailure(L("<main>", P(123, 10, 11), P(123, 10, 11)), "cannot perform an impure operation in a pure context"),
 			},
 		},
 		"cannot use subscript set in a pure method": {
@@ -1698,7 +1698,7 @@ func TestMethodDefinition(t *testing.T) {
 				end
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(65, 5, 7), P(76, 5, 18)), "cannot perform an impure operation in a pure context"),
+				diagnostic.NewFailure(L("<main>", P(72, 5, 14), P(72, 5, 14)), "cannot perform an impure operation in a pure context"),
 			},
 		},
 		"can use pure subscript in a pure method": {
@@ -2909,7 +2909,7 @@ func TestMethodCalls(t *testing.T) {
 				Foo().foo = 1
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(59, 5, 5), P(71, 5, 17)), "method `foo=` is not defined on type `Foo`"),
+				diagnostic.NewFailure(L("<main>", P(69, 5, 15), P(69, 5, 15)), "method `foo=` is not defined on type `Foo`"),
 			},
 		},
 
@@ -2947,7 +2947,7 @@ func TestMethodCalls(t *testing.T) {
 				Foo()["foo"] = 1
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(24, 3, 5), P(39, 3, 20)), "method `[]=` is not defined on type `Foo`"),
+				diagnostic.NewFailure(L("<main>", P(37, 3, 18), P(37, 3, 18)), "method `[]=` is not defined on type `Foo`"),
 			},
 		},
 

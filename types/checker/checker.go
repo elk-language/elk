@@ -7342,6 +7342,9 @@ func (c *Checker) resolveSimpleTypeInRoot(name string) types.Type {
 }
 
 func (c *Checker) addIdentifierInstance(identifier types.Identifier, loc *position.Location) {
+	if loc == nil {
+		return
+	}
 	if c.LSPData == nil {
 		return
 	}

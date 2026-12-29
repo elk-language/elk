@@ -254,7 +254,7 @@ func TestStruct(t *testing.T) {
 				f.a = "boop"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(91, 8, 5), P(102, 8, 16)), "method `a=` is not defined on type `Foo`"),
+				diagnostic.NewFailure(L("<main>", P(95, 8, 9), P(95, 8, 9)), "method `a=` is not defined on type `Foo`"),
 			},
 		},
 		"call a getter on a struct and assign to a wrong type": {
@@ -440,8 +440,8 @@ func TestClass(t *testing.T) {
 				end
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(124, 9, 24), P(127, 9, 27)), "cannot use instance variables in this context"),
 				diagnostic.NewFailure(L("<main>", P(83, 6, 14), P(85, 6, 16)), "cannot include mixin with instance variables `Foo` in primitive `Bar`"),
+				diagnostic.NewFailure(L("<main>", P(124, 9, 24), P(127, 9, 27)), "cannot use instance variables in this context"),
 			},
 		},
 		"include mixin with immutable instance variables in immutable class": {

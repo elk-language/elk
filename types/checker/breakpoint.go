@@ -1,6 +1,7 @@
 package checker
 
 import (
+	"context"
 	"slices"
 
 	"github.com/elk-language/elk/compiler"
@@ -88,12 +89,13 @@ func (c *Checker) DumpVariablesForREPL(sourceName string, loc *position.Location
 	return compiler.Bytecode(), diagnostics
 }
 
-func NewBreakpointChecker(context *compiler.BytecodeBreakpointContext) *Checker {
-	checkerContext := context.TypecheckerContext.(*BreakpointContext)
+func NewBreakpointChecker(ctx *compiler.BytecodeBreakpointContext) *Checker {
+	checkerContext := ctx.TypecheckerContext.(*BreakpointContext)
 	diagnostics := diagnostic.NewSyncDiagnosticList()
 	globalData := NewGlobalData(NewDefaultASTCache())
 	c := &Checker{
-		Filename:             context.Location.FilePath,
+		Ctx:                  context.Background(),
+		Filename:             ctx.Location.FilePath,
 		selfType:             checkerContext.selfType,
 		returnType:           types.Void{},
 		throwType:            types.Any{},
@@ -113,7 +115,7 @@ func NewBreakpointChecker(context *compiler.BytecodeBreakpointContext) *Checker 
 		threadPool:           vm.DefaultThreadPool,
 	}
 
-	c.compiler = compiler.CreateBreakpointCompiler(c, context, c.currentDiagnostics)
+	c.compiler = compiler.CreateBreakpointCompiler(c, ctx, c.currentDiagnostics)
 
 	return c
 }
