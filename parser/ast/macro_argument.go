@@ -13,7 +13,7 @@ import (
 
 // Represents a wrapper for a macro argument
 type MacroArgumentNode struct {
-	TypedNodeBase
+	NodeBase
 	Expression ExpressionNode
 }
 
@@ -22,9 +22,13 @@ func (n *MacroArgumentNode) splice(loc *position.Location, args *[]Node, flags b
 	newFlags.SetFlag(position.SpliceWithinMacroArgumentFlag)
 
 	return &MacroArgumentNode{
-		loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ,
+		loc:        position.SpliceLocation(loc, n.loc, newFlags),
 		Expression: n.Expression.splice(loc, args, newFlags).(ExpressionNode),
 	}
+}
+
+func (m *MacroArgumentNode) Type(globalEnv *types.GlobalEnvironment) types.Type {
+	return m.Expression.Type(globalEnv)
 }
 
 func (*MacroArgumentNode) IsOptional() bool {
@@ -122,7 +126,7 @@ func (n *MacroArgumentNode) Error() string {
 // Create a new macro argument node
 func NewMacroArgumentNode(loc *position.Location, expr ExpressionNode) *MacroArgumentNode {
 	return &MacroArgumentNode{
-		TypedNodeBase: TypedNodeBase{loc: loc},
-		Expression:    expr,
+		NodeBase:   NodeBase{loc: loc},
+		Expression: expr,
 	}
 }

@@ -8020,7 +8020,12 @@ func (c *Checker) resolveConstantLookupType(node *ast.ConstantLookupNode) (*type
 	var leftContainerType types.Type
 	var leftContainerName string
 
-	switch l := node.Left.(type) {
+	left := node.Left
+leftSwitch:
+	switch l := left.(type) {
+	case *ast.MacroArgumentNode:
+		left = l.Expression
+		goto leftSwitch
 	case *ast.PublicConstantNode:
 		if l.SkipTypechecking() {
 			leftContainerType = c.TypeOf(l)
@@ -8061,7 +8066,12 @@ func (c *Checker) resolveConstantLookupType(node *ast.ConstantLookupNode) (*type
 	}
 
 	var rightName string
-	switch r := node.Right.(type) {
+	right := node.Right
+rightSwitch:
+	switch r := right.(type) {
+	case *ast.MacroArgumentNode:
+		right = r.Expression.(ast.ComplexConstantNode)
+		goto rightSwitch
 	case *ast.PublicConstantNode:
 		rightName = r.Value
 	case *ast.PrivateConstantNode:
@@ -8125,7 +8135,12 @@ func (c *Checker) resolveConstantLookupType(node *ast.ConstantLookupNode) (*type
 func (c *Checker) getConstantLookupTypeForMacro(node *ast.ConstantLookupNode) types.Type {
 	var leftContainerType types.Type
 
-	switch l := node.Left.(type) {
+	left := node.Left
+leftSwitch:
+	switch l := left.(type) {
+	case *ast.MacroArgumentNode:
+		left = l.Expression
+		goto leftSwitch
 	case *ast.PublicConstantNode:
 		leftContainerType = c.getSimpleConstantTypeForMacro(l.Value)
 	case *ast.PrivateConstantNode:
@@ -8137,7 +8152,12 @@ func (c *Checker) getConstantLookupTypeForMacro(node *ast.ConstantLookupNode) ty
 	}
 
 	var rightName string
-	switch r := node.Right.(type) {
+	right := node.Right
+rightSwitch:
+	switch r := right.(type) {
+	case *ast.MacroArgumentNode:
+		right = r.Expression.(ast.ComplexConstantNode)
+		goto rightSwitch
 	case *ast.PublicConstantNode:
 		rightName = r.Value
 	case *ast.PrivateConstantNode:
