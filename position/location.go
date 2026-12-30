@@ -49,6 +49,9 @@ func spliceLocation(target, current *Location) *Location {
 
 	result := target.Copy()
 	result.Parent = current
+	if current.Flags.HasFlag(LocationMacroArgumentFlag) {
+		result.Flags.SetFlag(LocationMacroArgumentFlag)
+	}
 	return result
 }
 

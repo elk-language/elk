@@ -343,8 +343,15 @@ func spliceNewNode(node Node, flags bitfield.BitField8, fn func(newFlags bitfiel
 	if flags.HasFlag(position.SpliceWithinMacroArgumentFlag) {
 		return fn(flags)
 	}
+	if flags.HasFlag(position.SpliceWithinUnquoteFlag) {
+		return fn(flags)
+	}
 
 	switch node := node.(type) {
+	case *MacroArgumentNode:
+		newFlags := flags
+		newFlags.SetFlag(position.SpliceWithinMacroArgumentFlag)
+		return fn(newFlags)
 	case ExpressionNode:
 		loc := node.Location()
 		if loc != nil && loc.Flags.HasFlag(position.LocationMacroArgumentFlag) {
