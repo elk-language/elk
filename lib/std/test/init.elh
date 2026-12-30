@@ -12,11 +12,13 @@ module ::Std::Test
 
     Example:
 
-      describe "Calculator" ->
-        test "adds two numbers" ->
-          # ...
-        end
+    ```
+    describe "Calculator" ->
+      test "adds two numbers" ->
+        # ...
       end
+    end
+    ```
   ]##
   def describe(name: String, fn: %||: void); end
   alias context describe
@@ -26,10 +28,12 @@ module ::Std::Test
 
     Example:
 
-      test "adds two numbers" ->
-        calc := Calculator()
-        assert! calc.add(2, 2) == 4
-      end
+    ```
+    test "adds two numbers" ->
+      calc := Calculator()
+      assert! calc.add(2, 2) == 4
+    end
+    ```
   ]##
   def test(name: String, fn: %||: void ! any); end
 
@@ -37,10 +41,13 @@ module ::Std::Test
     Creates a test case with the given name prefixed with "it".
 
     Example:
-      it "adds two numbers correctly" ->
-        calc := Calculator()
-        assert! calc.add(2, 2) == 4
-      end
+
+    ```
+    it "adds two numbers correctly" ->
+      calc := Calculator()
+      assert! calc.add(2, 2) == 4
+    end
+    ```
   ]##
   def it(name: String, fn: %||: void ! any); end
 
@@ -49,10 +56,12 @@ module ::Std::Test
 
     Example:
 
-      should "add two numbers correctly" ->
-        calc := Calculator()
-        assert! calc.add(2, 2) == 4
-      end
+    ```
+    should "add two numbers correctly" ->
+      calc := Calculator()
+      assert! calc.add(2, 2) == 4
+    end
+    ```
   ]##
   def should(name: String, fn: %||: void ! any); end
 
@@ -62,9 +71,11 @@ module ::Std::Test
 
     Example:
 
-      before_each ->
-        println "test case start"
-      end
+    ```
+    before_each ->
+      println "test case start"
+    end
+    ```
   ]##
   def before_each(fn: %||: void ! any); end
 
@@ -74,9 +85,11 @@ module ::Std::Test
 
     Example:
 
-      before_all ->
-        Database.connect
-      end
+    ```
+    before_all ->
+      Database.connect
+    end
+    ```
   ]##
   def before_all(fn: %||: void ! any); end
 
@@ -86,9 +99,11 @@ module ::Std::Test
 
     Example:
 
-      after_each ->
-        println "test case finished"
-      end
+    ```
+    after_each ->
+      println "test case finished"
+    end
+    ```
   ]##
   def after_each(fn: %||: void ! any); end
 
@@ -98,9 +113,11 @@ module ::Std::Test
 
     Example:
 
-      after_all ->
-        Database.disconnect
-      end
+    ```
+    after_all ->
+      Database.disconnect
+    end
+    ```
   ]##
   def after_all(fn: %||: void ! any); end
 end
