@@ -22,9 +22,13 @@ func (n *RestPatternNode) splice(loc *position.Location, args *[]Node, flags bit
 		n,
 		flags,
 		func(newFlags bitfield.BitField8) Node {
+			var newIdent IdentifierNode
+			if n.Identifier != nil {
+				newIdent = n.Identifier.splice(loc, args, newFlags).(IdentifierNode)
+			}
 			return &RestPatternNode{
 				NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
-				Identifier: n.Identifier.splice(loc, args, newFlags).(IdentifierNode),
+				Identifier: newIdent,
 			}
 		},
 	)
@@ -42,20 +46,26 @@ func (n *RestPatternNode) traverse(parent Node, enter func(node, parent Node) Tr
 		return leave(n, parent)
 	}
 
-	if n.Identifier.traverse(n, enter, leave) == TraverseBreak {
-		return TraverseBreak
+	if n.Identifier != nil {
+		if n.Identifier.traverse(n, enter, leave) == TraverseBreak {
+			return TraverseBreak
+		}
 	}
 
 	return leave(n, parent)
 }
 
 func (n *RestPatternNode) traverseMap(parent Node, fn func(node, parent Node) (Node, error)) (Node, error) {
-	ident, err := n.Identifier.traverseMap(n, fn)
-	if err != nil {
-		return nil, err
+	var ident IdentifierNode
+	if n.Identifier != nil {
+		mapped, err := n.Identifier.traverseMap(n, fn)
+		if err != nil {
+			return nil, err
+		}
+		ident = mapped.(IdentifierNode)
 	}
 
-	newNode := NewRestPatternNode(n.loc, ident.(IdentifierNode))
+	newNode := NewRestPatternNode(n.loc, ident)
 
 	return fn(newNode, parent)
 }
@@ -66,13 +76,26 @@ func (n *RestPatternNode) Equal(other value.Value) bool {
 		return false
 	}
 
-	return n.Identifier.Equal(value.Ref(o.Identifier)) &&
-		n.loc.Equal(o.loc)
+	if n.Identifier == o.Identifier {
+	} else if n.Identifier == nil || o.Identifier == nil {
+		return false
+	} else if !n.Identifier.Equal(value.Ref(o.Identifier)) {
+		return false
+	}
+
+	return n.loc.Equal(o.loc)
 }
 
 func (n *RestPatternNode) LaxEqual(other value.Value) bool {
 	o, ok := other.SafeAsReference().(*RestPatternNode)
 	if !ok {
+		return false
+	}
+
+	if n.Identifier == o.Identifier {
+		return true
+	}
+	if n.Identifier == nil || o.Identifier == nil {
 		return false
 	}
 
@@ -83,7 +106,9 @@ func (n *RestPatternNode) String() string {
 	var buff strings.Builder
 
 	buff.WriteRune('*')
-	buff.WriteString(n.Identifier.String())
+	if n.Identifier != nil {
+		buff.WriteString(n.Identifier.String())
+	}
 
 	return buff.String()
 }
@@ -114,7 +139,11 @@ func (n *RestPatternNode) Inspect() string {
 	fmt.Fprintf(&buff, "Std::Elk::AST::RestPatternNode{\n  location: %s", (*value.Location)(n.loc).Inspect())
 
 	buff.WriteString(",\n  identifier: ")
-	indent.IndentStringFromSecondLine(&buff, n.Identifier.Inspect(), 1)
+	if n.Identifier == nil {
+		buff.WriteString("nil")
+	} else {
+		indent.IndentStringFromSecondLine(&buff, n.Identifier.Inspect(), 1)
+	}
 
 	buff.WriteString("\n}")
 

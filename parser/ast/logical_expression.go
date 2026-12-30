@@ -29,8 +29,8 @@ func (n *LogicalExpressionNode) splice(loc *position.Location, args *[]Node, fla
 			return &LogicalExpressionNode{
 				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
 				Op:            n.Op.Splice(loc, newFlags),
-				Left:          n.Left.splice(loc, args, newFlags).(ComplexConstantNode),
-				Right:         n.Right.splice(loc, args, newFlags).(ComplexConstantNode),
+				Left:          n.Left.splice(loc, args, newFlags).(ExpressionNode),
+				Right:         n.Right.splice(loc, args, newFlags).(ExpressionNode),
 			}
 		},
 	)
