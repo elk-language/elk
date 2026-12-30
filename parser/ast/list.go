@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -18,19 +19,25 @@ type ArrayListLiteralNode struct {
 	static   static
 }
 
-func (n *ArrayListLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
+func (n *ArrayListLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
 
-	var capacity ExpressionNode
-	if n.Capacity != nil {
-		capacity = n.Capacity.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var capacity ExpressionNode
+			if n.Capacity != nil {
+				capacity = n.Capacity.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &ArrayListLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-		Capacity:      capacity,
-	}
+			return &ArrayListLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+				Capacity:      capacity,
+			}
+		},
+	)
 }
 
 func (n *ArrayListLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -269,19 +276,25 @@ type WordArrayListLiteralNode struct {
 	static   static
 }
 
-func (n *WordArrayListLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
+func (n *WordArrayListLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
 
-	var capacity ExpressionNode
-	if n.Capacity != nil {
-		capacity = n.Capacity.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var capacity ExpressionNode
+			if n.Capacity != nil {
+				capacity = n.Capacity.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &WordArrayListLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-		Capacity:      capacity,
-	}
+			return &WordArrayListLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+				Capacity:      capacity,
+			}
+		},
+	)
 }
 
 func (n *WordArrayListLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -504,19 +517,25 @@ type SymbolArrayListLiteralNode struct {
 	static   static
 }
 
-func (n *SymbolArrayListLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
+func (n *SymbolArrayListLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
 
-	var capacity ExpressionNode
-	if n.Capacity != nil {
-		capacity = n.Capacity.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var capacity ExpressionNode
+			if n.Capacity != nil {
+				capacity = n.Capacity.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &SymbolArrayListLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-		Capacity:      capacity,
-	}
+			return &SymbolArrayListLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+				Capacity:      capacity,
+			}
+		},
+	)
 }
 
 func (n *SymbolArrayListLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -738,19 +757,25 @@ type HexArrayListLiteralNode struct {
 	static   static
 }
 
-func (n *HexArrayListLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
+func (n *HexArrayListLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
 
-	var capacity ExpressionNode
-	if n.Capacity != nil {
-		capacity = n.Capacity.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var capacity ExpressionNode
+			if n.Capacity != nil {
+				capacity = n.Capacity.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &HexArrayListLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-		Capacity:      capacity,
-	}
+			return &HexArrayListLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+				Capacity:      capacity,
+			}
+		},
+	)
 }
 
 func (n *HexArrayListLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -974,19 +999,25 @@ type BinArrayListLiteralNode struct {
 	static   static
 }
 
-func (n *BinArrayListLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	elements := SpliceSlice(n.Elements, loc, args, unquote)
+func (n *BinArrayListLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			elements := SpliceSlice(n.Elements, loc, args, newFlags)
 
-	var capacity ExpressionNode
-	if n.Capacity != nil {
-		capacity = n.Capacity.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var capacity ExpressionNode
+			if n.Capacity != nil {
+				capacity = n.Capacity.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &BinArrayListLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      elements,
-		Capacity:      capacity,
-	}
+			return &BinArrayListLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      elements,
+				Capacity:      capacity,
+			}
+		},
+	)
 }
 
 func (n *BinArrayListLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -1216,12 +1247,18 @@ type ListPatternNode struct {
 	ElementType types.Type
 }
 
-func (n *ListPatternNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &ListPatternNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Elements:      SpliceSlice(n.Elements, loc, args, unquote),
-		ElementType:   n.ElementType,
-	}
+func (n *ListPatternNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &ListPatternNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Elements:      SpliceSlice(n.Elements, loc, args, newFlags),
+				ElementType:   n.ElementType,
+			}
+		},
+	)
 }
 
 func (n *ListPatternNode) MacroType(env *types.GlobalEnvironment) types.Type {

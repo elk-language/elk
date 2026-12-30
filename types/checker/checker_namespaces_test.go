@@ -254,7 +254,7 @@ func TestStruct(t *testing.T) {
 				f.a = "boop"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(91, 8, 5), P(102, 8, 16)), "method `a=` is not defined on type `Foo`"),
+				diagnostic.NewFailure(L("<main>", P(95, 8, 9), P(95, 8, 9)), "method `a=` is not defined on type `Foo`"),
 			},
 		},
 		"call a getter on a struct and assign to a wrong type": {

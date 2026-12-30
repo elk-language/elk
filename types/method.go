@@ -3,9 +3,11 @@ package types
 import (
 	"fmt"
 	"iter"
+	"slices"
 	"strings"
 
 	"github.com/elk-language/elk/bitfield"
+	"github.com/elk-language/elk/concurrent"
 	"github.com/elk-language/elk/ds"
 	"github.com/elk-language/elk/lexer"
 	"github.com/elk-language/elk/position"
@@ -39,16 +41,24 @@ const (
 type Parameter struct {
 	Name             symbol.Symbol
 	Type             Type
+	declaration      *position.Location
+	uses             []*position.Location
+	docComment       string
 	Kind             ParameterKind
 	InstanceVariable bool
 }
 
+var _ LocalIdentifier = &Parameter{}
+
 func (p *Parameter) Copy() *Parameter {
 	return &Parameter{
+		docComment:       p.docComment,
 		Name:             p.Name,
 		Type:             p.Type,
 		Kind:             p.Kind,
 		InstanceVariable: p.InstanceVariable,
+		declaration:      p.declaration,
+		uses:             slices.Clone(p.uses),
 	}
 }
 
@@ -73,12 +83,60 @@ func (p *Parameter) DeepCopyEnv(oldEnv, newEnv *GlobalEnvironment) *Parameter {
 	return newParam
 }
 
-func NewParameter(name symbol.Symbol, typ Type, kind ParameterKind, instanceVariable bool) *Parameter {
+func NewParameter(docComment string, name symbol.Symbol, typ Type, kind ParameterKind, instanceVariable bool) *Parameter {
 	return &Parameter{
+		docComment:       docComment,
 		Name:             name,
 		Type:             typ,
 		Kind:             kind,
 		InstanceVariable: instanceVariable,
+	}
+}
+
+func (p *Parameter) LocalIdentifier() {}
+
+func (p *Parameter) FullName() string {
+	return p.Name.String()
+}
+
+func (p *Parameter) IdentifierName() string {
+	return p.Name.String()
+}
+
+func (p *Parameter) InspectIdentifierSignature() string {
+	var buf strings.Builder
+
+	buf.WriteString("param ")
+	buf.WriteString(p.inspect())
+
+	return buf.String()
+}
+
+func (p *Parameter) AllUses() iter.Seq[*position.Location] {
+	return slices.Values(p.uses)
+}
+
+func (p *Parameter) Uses() []*position.Location {
+	return p.uses
+}
+
+func (p *Parameter) DocComment() string {
+	return p.docComment
+}
+
+func (p *Parameter) IdentifierDocComment() string {
+	return p.docComment
+}
+
+func (p *Parameter) Declaration() *position.Location {
+	return p.declaration
+}
+
+func (p *Parameter) AllDeclarations() iter.Seq[*position.Location] {
+	return func(yield func(*position.Location) bool) {
+		if !yield(p.declaration) {
+			return
+		}
 	}
 }
 
@@ -175,8 +233,8 @@ const (
 )
 
 type Method struct {
-	DocComment         string
-	FullName           string
+	docComment         string
+	fullName           string
 	Name               symbol.Symbol
 	OptionalParamCount int
 	PostParamCount     int
@@ -193,6 +251,7 @@ type Method struct {
 	DefinedUnder   Namespace
 	Body           MethodBody
 	location       *position.Location
+	useFiles       *concurrent.Set[string]
 	// used to detect methods that circularly reference constants
 	UsedInConstants              ds.Set[symbol.Symbol] // set of constants in which this method is called
 	UsedConstants                ds.Set[symbol.Symbol] // set of constants references in this method's body
@@ -200,6 +259,8 @@ type Method struct {
 	CalledMethods                []*Method             // list of methods called in this method's body
 	Node                         AstNode
 }
+
+var _ GlobalIdentifier = &Method{}
 
 func (m *Method) traverse(parent Type, enter func(node, parent Type) TraverseOption, leave func(node, parent Type) TraverseOption) TraverseOption {
 	switch enter(m, parent) {
@@ -212,7 +273,7 @@ func (m *Method) traverse(parent Type, enter func(node, parent Type) TraverseOpt
 
 func NewMethodPlaceholder(fullName string, name symbol.Symbol, definedUnder Namespace, location *position.Location) *Method {
 	m := &Method{
-		FullName:     fullName,
+		fullName:     fullName,
 		Name:         name,
 		DefinedUnder: definedUnder,
 		location:     location,
@@ -235,9 +296,9 @@ func (m *Method) Copy() *Method {
 	return &Method{
 		Base:                         m.Base,
 		OverloadId:                   m.OverloadId,
-		FullName:                     m.FullName,
+		fullName:                     m.fullName,
 		Name:                         m.Name,
-		DocComment:                   m.DocComment,
+		docComment:                   m.docComment,
 		Params:                       m.Params,
 		OptionalParamCount:           m.OptionalParamCount,
 		PostParamCount:               m.PostParamCount,
@@ -254,6 +315,7 @@ func (m *Method) Copy() *Method {
 		InitialisedInstanceVariables: m.InitialisedInstanceVariables,
 		Node:                         m.Node,
 		Overloads:                    m.Overloads,
+		useFiles:                     m.useFiles,
 	}
 }
 
@@ -269,9 +331,9 @@ func (m *Method) DeepCopyEnv(oldEnv, newEnv *GlobalEnvironment) *Method {
 
 	newMethod := &Method{
 		OverloadId:                   m.OverloadId,
-		FullName:                     m.FullName,
+		fullName:                     m.fullName,
 		Name:                         m.Name,
-		DocComment:                   m.DocComment,
+		docComment:                   m.docComment,
 		OptionalParamCount:           m.OptionalParamCount,
 		PostParamCount:               m.PostParamCount,
 		Flags:                        m.Flags,
@@ -281,6 +343,7 @@ func (m *Method) DeepCopyEnv(oldEnv, newEnv *GlobalEnvironment) *Method {
 		UsedConstants:                m.UsedConstants,
 		InitialisedInstanceVariables: m.InitialisedInstanceVariables,
 		Node:                         m.Node,
+		useFiles:                     m.useFiles.Clone(),
 	}
 	if newDefinedUnder != nil {
 		newMethod.DefinedUnder = newDefinedUnder
@@ -365,12 +428,83 @@ func (m *Method) RegisterOverload(overload *Method) {
 	m.DefinedUnder.SetMethod(overload.Name, overload)
 }
 
+func (m *Method) FullName() string {
+	return m.fullName
+}
+
+func (m *Method) IdentifierName() string {
+	return m.Name.String()
+}
+
+func (m *Method) DocComment() string {
+	return m.docComment
+}
+
+func (m *Method) IdentifierDocComment() string {
+	var buf strings.Builder
+
+	if m.docComment != "" {
+		buf.WriteString(m.docComment)
+	}
+
+	if len(m.Params) > 0 {
+		buf.WriteString("\n\nParameters:")
+		for _, param := range m.Params {
+			buf.WriteString("\n - `")
+			buf.WriteString(Inspect(param))
+			buf.WriteString("`")
+			if param.docComment != "" {
+				buf.WriteString(" - ")
+				buf.WriteString(param.docComment)
+			}
+		}
+	}
+
+	if !IsVoid(m.ReturnType) {
+		buf.WriteString("\n\nReturns: ")
+		buf.WriteString("`")
+		buf.WriteString(Inspect(m.ReturnType))
+		buf.WriteString("`")
+	}
+
+	if !IsNever(m.ThrowType) {
+		buf.WriteString("\n\nThrows: ")
+		buf.WriteString("`")
+		buf.WriteString(Inspect(m.ThrowType))
+		buf.WriteString("`")
+	}
+
+	return buf.String()
+}
+
 func (m *Method) Location() *position.Location {
 	return m.location
 }
 
 func (m *Method) SetLocation(location *position.Location) {
 	m.location = location
+}
+
+func (m *Method) AllDeclarationFiles() iter.Seq[string] {
+	return func(yield func(string) bool) {
+		yield(m.DeclarationFile())
+	}
+}
+
+func (m *Method) DeclarationFile() string {
+	return m.location.FilePath
+}
+
+func (m *Method) UseFiles() *concurrent.Set[string] {
+	return m.useFiles
+}
+
+func (m *Method) AllUseFiles() iter.Seq[string] {
+	return m.useFiles.All()
+}
+
+func (m *Method) AddUseFile(file string) {
+	m.useFiles.Add(file)
 }
 
 func (m *Method) IsInit() bool {
@@ -586,13 +720,14 @@ func NewMethod(docComment string, flags bitfield.BitFlag16, name symbol.Symbol, 
 	m := &Method{
 		Name:               name,
 		TypeParameters:     typeParams,
-		DocComment:         docComment,
+		docComment:         docComment,
 		Params:             params,
 		ReturnType:         returnType,
 		ThrowType:          throwType,
 		DefinedUnder:       definedUnder,
 		OptionalParamCount: optParamCount,
 		PostParamCount:     postParamCount,
+		useFiles:           concurrent.NewSet[string](),
 		UsedInConstants:    make(ds.Set[symbol.Symbol]),
 		UsedConstants:      make(ds.Set[symbol.Symbol]),
 		Flags:              bitfield.BitField16FromBitFlag(flags),
@@ -689,8 +824,9 @@ func inspectMethod(namespace Namespace, methodName symbol.Symbol) string {
 	}
 }
 
-func (m *Method) InspectSignature(showModifiers bool) string {
+func (m *Method) InspectSignatureWithModifiersAndNamespace(showModifiers bool, namespace bool) string {
 	buffer := new(strings.Builder)
+
 	if showModifiers {
 		if m.IsPure() {
 			buffer.WriteString("pure ")
@@ -705,8 +841,25 @@ func (m *Method) InspectSignature(showModifiers bool) string {
 			buffer.WriteString("native ")
 		}
 	}
-	buffer.WriteString("def ")
-	buffer.WriteString(m.Name.String())
+
+	if m.IsMacro() {
+		buffer.WriteString("macro ")
+
+		if namespace {
+			buffer.WriteString(m.inspect())
+		} else {
+			name := m.Name.String()
+			buffer.WriteString(name[:len(name)-1])
+		}
+	} else {
+		buffer.WriteString("def ")
+
+		if namespace {
+			buffer.WriteString(m.inspect())
+		} else {
+			buffer.WriteString(m.Name.String())
+		}
+	}
 
 	if len(m.TypeParameters) > 0 {
 		buffer.WriteRune('[')
@@ -775,8 +928,20 @@ func (m *Method) InspectSignature(showModifiers bool) string {
 	return buffer.String()
 }
 
+func (m *Method) InspectSignatureWithModifiers(showModifiers bool) string {
+	return m.InspectSignatureWithModifiersAndNamespace(showModifiers, false)
+}
+
+func (m *Method) InspectIdentifierSignature() string {
+	return m.InspectSignatureWithModifiersAndNamespace(true, true)
+}
+
+func (m *Method) InspectSignature() string {
+	return m.InspectSignatureWithModifiers(true)
+}
+
 func (m *Method) InspectSignatureWithColor(showModifiers bool) string {
-	return lexer.Colorize(m.InspectSignature(showModifiers))
+	return lexer.Colorize(m.InspectSignatureWithModifiers(showModifiers))
 }
 
 func (m *Method) ToNonLiteral(env *GlobalEnvironment) Type {

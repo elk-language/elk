@@ -23,11 +23,11 @@ func initParser() {
 				sourceName = string(args[2].AsReference().(value.String))
 			}
 
-			ast, diag := parser.Parse(sourceName, source)
+			node := parser.Parse(sourceName, source)
 
 			result := &parser.Result{
-				AST:         ast,
-				Diagnostics: diag,
+				AST:         node,
+				Diagnostics: node.Diagnostics.DiagnosticList,
 			}
 			return value.Ref(result), value.Undefined
 		},

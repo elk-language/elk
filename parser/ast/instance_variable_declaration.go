@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -64,20 +65,26 @@ func (n *InstanceVariableDeclarationNode) traverseMap(parent Node, fn func(node,
 	return fn(newNode, parent)
 }
 
-func (n *InstanceVariableDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	name := n.Name.splice(loc, args, unquote).(InstanceVariableNode)
+func (n *InstanceVariableDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			name := n.Name.splice(loc, args, newFlags).(InstanceVariableNode)
 
-	var typeNode TypeNode
-	if n.TypeNode != nil {
-		typeNode = n.TypeNode.splice(loc, args, unquote).(TypeNode)
-	}
+			var typeNode TypeNode
+			if n.TypeNode != nil {
+				typeNode = n.TypeNode.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	return &InstanceVariableDeclarationNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		Name:                   name,
-		TypeNode:               typeNode,
-	}
+			return &InstanceVariableDeclarationNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				Name:                   name,
+				TypeNode:               typeNode,
+			}
+		},
+	)
 }
 
 func (n *InstanceVariableDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -249,20 +256,26 @@ func (n *InstanceValueDeclarationNode) traverseMap(parent Node, fn func(node, pa
 	return fn(newNode, parent)
 }
 
-func (n *InstanceValueDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	name := n.Name.splice(loc, args, unquote).(InstanceVariableNode)
+func (n *InstanceValueDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			name := n.Name.splice(loc, args, newFlags).(InstanceVariableNode)
 
-	var typeNode TypeNode
-	if n.TypeNode != nil {
-		typeNode = n.TypeNode.splice(loc, args, unquote).(TypeNode)
-	}
+			var typeNode TypeNode
+			if n.TypeNode != nil {
+				typeNode = n.TypeNode.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	return &InstanceValueDeclarationNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		Name:                   name,
-		TypeNode:               typeNode,
-	}
+			return &InstanceValueDeclarationNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				Name:                   name,
+				TypeNode:               typeNode,
+			}
+		},
+	)
 }
 
 func (n *InstanceValueDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {

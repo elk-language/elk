@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -18,13 +19,19 @@ type ForInExpressionNode struct {
 	ThenBody     []StatementNode // then expression body
 }
 
-func (n *ForInExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &ForInExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Pattern:       n.Pattern.splice(loc, args, unquote).(PatternNode),
-		InExpression:  n.InExpression.splice(loc, args, unquote).(ExpressionNode),
-		ThenBody:      SpliceSlice(n.ThenBody, loc, args, unquote),
-	}
+func (n *ForInExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &ForInExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Pattern:       n.Pattern.splice(loc, args, newFlags).(PatternNode),
+				InExpression:  n.InExpression.splice(loc, args, newFlags).(ExpressionNode),
+				ThenBody:      SpliceSlice(n.ThenBody, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *ForInExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

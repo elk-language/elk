@@ -29,8 +29,13 @@ func (s Set[V]) Add(val V) {
 	s[val] = struct{}{}
 }
 
-func (s Set[V]) Remove(val V) {
-	delete(s, val)
+func (s Set[V]) Remove(val V) bool {
+	if s.Contains(val) {
+		delete(s, val)
+		return true
+	}
+
+	return false
 }
 
 func (s Set[V]) Contains(val V) bool {

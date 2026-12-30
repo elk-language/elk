@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -17,12 +18,18 @@ type LabeledExpressionNode struct {
 	Expression ExpressionNode
 }
 
-func (n *LabeledExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &LabeledExpressionNode{
-		NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Label:      n.Label,
-		Expression: n.Expression.splice(loc, args, unquote).(ExpressionNode),
-	}
+func (n *LabeledExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &LabeledExpressionNode{
+				NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Label:      n.Label,
+				Expression: n.Expression.splice(loc, args, newFlags).(ExpressionNode),
+			}
+		},
+	)
 }
 
 func (n *LabeledExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

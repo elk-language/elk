@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/token"
@@ -19,13 +20,19 @@ type BinaryTypeNode struct {
 	Right TypeNode     // right hand side
 }
 
-func (n *BinaryTypeNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &BinaryTypeNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Op:            n.Op.Splice(loc, unquote),
-		Left:          n.Left.splice(loc, args, unquote).(TypeNode),
-		Right:         n.Right.splice(loc, args, unquote).(TypeNode),
-	}
+func (n *BinaryTypeNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &BinaryTypeNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Op:            n.Op.Splice(loc, newFlags),
+				Left:          n.Left.splice(loc, args, newFlags).(TypeNode),
+				Right:         n.Right.splice(loc, args, newFlags).(TypeNode),
+			}
+		},
+	)
 }
 
 func (n *BinaryTypeNode) MacroType(env *types.GlobalEnvironment) types.Type {

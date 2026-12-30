@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"iter"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/token"
 	"github.com/elk-language/elk/types"
@@ -318,7 +319,7 @@ type Node interface {
 	// Return the type of the AST node object
 	// for use in macros
 	MacroType(*types.GlobalEnvironment) types.Type
-	splice(loc *position.Location, args *[]Node, unquote bool) Node
+	splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node
 	traverse(parent Node, enter func(node, parent Node) TraverseOption, leave func(node, parent Node) TraverseOption) TraverseOption
 	traverseMap(parent Node, fn func(node, parent Node) (Node, error)) (Node, error)
 }
@@ -335,7 +336,33 @@ func DeepCopyGeneric[N Node](node N) N {
 
 // Create a copy of AST replacing consecutive unquote nodes with the given arguments
 func Splice(node Node, loc *position.Location, args *[]Node) Node {
-	return node.splice(loc, args, false)
+	return node.splice(loc, args, bitfield.BitField8{})
+}
+
+func spliceNewNode(node Node, flags bitfield.BitField8, fn func(newFlags bitfield.BitField8) Node) Node {
+	if flags.HasFlag(position.SpliceWithinMacroArgumentFlag) {
+		return fn(flags)
+	}
+	if flags.HasFlag(position.SpliceWithinUnquoteFlag) {
+		return fn(flags)
+	}
+
+	switch node := node.(type) {
+	case *MacroArgumentNode:
+		newFlags := flags
+		newFlags.SetFlag(position.SpliceWithinMacroArgumentFlag)
+		return fn(newFlags)
+	case ExpressionNode:
+		loc := node.Location()
+		if loc != nil && loc.Flags.HasFlag(position.LocationMacroArgumentFlag) {
+			newFlags := flags
+			newFlags.SetFlag(position.SpliceWithinMacroArgumentFlag)
+			newNode := fn(newFlags)
+			return NewMacroArgumentNode(loc, newNode.(ExpressionNode))
+		}
+	}
+
+	return fn(flags)
 }
 
 func noopTraverse(node, parent Node) TraverseOption { return TraverseContinue }
@@ -381,10 +408,10 @@ func NewNodeIterator(node Node) *value.ArrayTupleOfValueIterator {
 	return tuple.IterNative()
 }
 
-func SpliceSlice[N Node](slice []N, loc *position.Location, args *[]Node, unquote bool) []N {
+func SpliceSlice[N Node](slice []N, loc *position.Location, args *[]Node, flags bitfield.BitField8) []N {
 	result := make([]N, len(slice))
 	for i, n := range slice {
-		result[i] = n.splice(loc, args, unquote).(N)
+		result[i] = n.splice(loc, args, flags).(N)
 	}
 
 	return result
@@ -647,6 +674,7 @@ type StringOrSymbolLiteralNode interface {
 }
 
 func (*InvalidNode) stringOrSymbolLiteralNode()                   {}
+func (*MacroArgumentNode) stringOrSymbolLiteralNode()             {}
 func (*InterpolatedSymbolLiteralNode) stringOrSymbolLiteralNode() {}
 func (*SimpleSymbolLiteralNode) stringOrSymbolLiteralNode()       {}
 func (*DoubleQuotedStringLiteralNode) stringOrSymbolLiteralNode() {}

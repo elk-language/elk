@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -18,6 +19,7 @@ type UsingEntryNode interface {
 }
 
 func (*InvalidNode) usingEntryNode()                  {}
+func (*MacroArgumentNode) usingEntryNode()            {}
 func (*PublicConstantNode) usingEntryNode()           {}
 func (*PrivateConstantNode) usingEntryNode()          {}
 func (*ConstantLookupNode) usingEntryNode()           {}
@@ -42,6 +44,7 @@ type UsingSubentryNode interface {
 }
 
 func (*InvalidNode) usingSubentryNode()          {}
+func (*MacroArgumentNode) usingSubentryNode()    {}
 func (*PublicConstantNode) usingSubentryNode()   {}
 func (*PublicConstantAsNode) usingSubentryNode() {}
 func (*MacroNameNode) usingSubentryNode()        {}
@@ -54,11 +57,17 @@ type UsingAllEntryNode struct {
 	Namespace UsingEntryNode
 }
 
-func (n *UsingAllEntryNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UsingAllEntryNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Namespace:     n.Namespace.splice(loc, args, unquote).(UsingEntryNode),
-	}
+func (n *UsingAllEntryNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UsingAllEntryNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Namespace:     n.Namespace.splice(loc, args, newFlags).(UsingEntryNode),
+			}
+		},
+	)
 }
 
 func (n *UsingAllEntryNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -167,12 +176,18 @@ type UsingEntryWithSubentriesNode struct {
 	Subentries []UsingSubentryNode
 }
 
-func (n *UsingEntryWithSubentriesNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UsingEntryWithSubentriesNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Namespace:     n.Namespace.splice(loc, args, unquote).(UsingEntryNode),
-		Subentries:    SpliceSlice(n.Subentries, loc, args, unquote),
-	}
+func (n *UsingEntryWithSubentriesNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UsingEntryWithSubentriesNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Namespace:     n.Namespace.splice(loc, args, newFlags).(UsingEntryNode),
+				Subentries:    SpliceSlice(n.Subentries, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *UsingEntryWithSubentriesNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -336,11 +351,17 @@ type UsingExpressionNode struct {
 	Entries []UsingEntryNode
 }
 
-func (n *UsingExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UsingExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Entries:       SpliceSlice(n.Entries, loc, args, unquote),
-	}
+func (n *UsingExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UsingExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Entries:       SpliceSlice(n.Entries, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *UsingExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -497,12 +518,18 @@ func (n *UsingSubentryAsNode) IsMacro() bool {
 	return ok
 }
 
-func (n *UsingSubentryAsNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UsingSubentryAsNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Target:   n.Target.splice(loc, args, unquote).(IdentifierNode),
-		AsName:   n.AsName.splice(loc, args, unquote).(IdentifierNode),
-	}
+func (n *UsingSubentryAsNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UsingSubentryAsNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Target:   n.Target.splice(loc, args, newFlags).(IdentifierNode),
+				AsName:   n.AsName.splice(loc, args, newFlags).(IdentifierNode),
+			}
+		},
+	)
 }
 
 func (n *UsingSubentryAsNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -620,11 +647,17 @@ type MacroNameNode struct {
 	Value string
 }
 
-func (n *MacroNameNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &MacroNameNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *MacroNameNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &MacroNameNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *MacroNameNode) MacroType(env *types.GlobalEnvironment) types.Type {

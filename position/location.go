@@ -1,19 +1,23 @@
 package position
 
 import (
+	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/cespare/xxhash/v2"
+	"github.com/elk-language/elk/bitfield"
+	"github.com/elk-language/elk/ds"
 	"github.com/elk-language/elk/env"
 	"github.com/elk-language/elk/lexer/colorizer"
 	"github.com/fatih/color"
 )
 
-func SpliceLocation(target, current *Location, unqoute bool) *Location {
-	if unqoute {
+func SpliceLocation(target, current *Location, flags bitfield.BitField8) *Location {
+	if flags.HasFlag(SpliceWithinUnquoteFlag) {
 		return spliceLocationUnquote(target, current)
 	}
 
@@ -45,6 +49,9 @@ func spliceLocation(target, current *Location) *Location {
 
 	result := target.Copy()
 	result.Parent = current
+	if current.Flags.HasFlag(LocationMacroArgumentFlag) {
+		result.Flags.SetFlag(LocationMacroArgumentFlag)
+	}
 	return result
 }
 
@@ -54,6 +61,15 @@ type LocationInterface interface {
 	SetLocation(*Location)
 }
 
+const (
+	LocationMacroArgumentFlag bitfield.BitFlag8 = 1 << iota
+)
+
+const (
+	SpliceWithinUnquoteFlag bitfield.BitFlag8 = 1 << iota
+	SpliceWithinMacroArgumentFlag
+)
+
 // Describes an arbitrary source position
 // in a particular file.
 // Lines and columns must be > 0.
@@ -61,7 +77,10 @@ type Location struct {
 	*Span
 	FilePath string
 	Parent   *Location
+	Flags    bitfield.BitField8
 }
+
+var _ ds.Hashable = &Location{}
 
 var DefaultLocation = NewLocation("<main>", DefaultSpan)
 var ZeroLocation = NewLocation("", ZeroSpan)
@@ -86,6 +105,47 @@ func (l *Location) NewLocationFromEnd() *Location {
 		),
 		FilePath: l.FilePath,
 	}
+}
+
+func (l *Location) HashUint64() uint64 {
+	h := xxhash.New()
+	b := make([]byte, 8)
+
+	h.WriteString(l.FilePath)
+
+	binary.LittleEndian.PutUint64(b, l.Span.HashUint64())
+	h.Write(b)
+
+	if l.Parent != nil {
+		binary.LittleEndian.PutUint64(b, l.Parent.HashUint64())
+		h.Write(b)
+	}
+
+	return h.Sum64()
+}
+
+func (l *Location) EqualAny(other any) bool {
+	o, ok := other.(*Location)
+	if !ok {
+		return false
+	}
+
+	if l.FilePath != o.FilePath {
+		return false
+	}
+
+	if !l.Span.EqualAny(o.Span) {
+		return false
+	}
+
+	if (l.Parent == nil || o.Parent == nil) && l.Parent != o.Parent {
+		return false
+	}
+	if l.Parent != nil && !l.Parent.EqualAny(o.Parent) {
+		return false
+	}
+
+	return true
 }
 
 // Create a new location with a given position.
@@ -121,6 +181,7 @@ func (l *Location) Copy() *Location {
 		Span:     l.Span,
 		FilePath: l.FilePath,
 		Parent:   l.Parent,
+		Flags:    l.Flags,
 	}
 }
 
@@ -146,22 +207,34 @@ func (l *Location) RelFilename() string {
 
 // Returns the filename where the ELKPATH is
 // replaced by `%ELKPATH%/`
-func (l *Location) PlaceholderElkPathFilename() string {
-	if strings.HasPrefix(l.FilePath, env.ELKPATH) {
-		return filepath.Join("%ELKPATH%", l.FilePath[len(env.ELKPATH):])
+func PlaceholderElkPathFilename(file string) string {
+	if strings.HasPrefix(file, env.ELKPATH) {
+		return filepath.Join("%ELKPATH%", file[len(env.ELKPATH):])
 	}
 
-	return l.FilePath
+	return file
+}
+
+// Returns the filename where the `%ELKPATH%` is
+// replaced by env.ELKPATH
+func ReplacedElkPathFilename(file string) string {
+	if strings.HasPrefix(file, "%ELKPATH%") {
+		return filepath.Join(env.ELKPATH, file[len(env.ELKPATH)+1:])
+	}
+
+	return file
+}
+
+// Returns the filename where the ELKPATH is
+// replaced by `%ELKPATH%/`
+func (l *Location) PlaceholderElkPathFilename() string {
+	return PlaceholderElkPathFilename(l.FilePath)
 }
 
 // Returns the filename where the `%ELKPATH%` is
 // replaced by env.ELKPATH
 func (l *Location) ReplacedElkPathFilename() string {
-	if strings.HasPrefix(l.FilePath, "%ELKPATH%") {
-		return filepath.Join(env.ELKPATH, l.FilePath[len(env.ELKPATH)+1:])
-	}
-
-	return l.FilePath
+	return ReplacedElkPathFilename(l.FilePath)
 }
 
 func (l *Location) Equal(other *Location) bool {

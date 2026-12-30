@@ -7,9 +7,19 @@ import (
 	"github.com/elk-language/elk/lexer"
 	"github.com/elk-language/elk/parser/ast"
 	"github.com/elk-language/elk/position"
+	"github.com/elk-language/elk/position/diagnostic"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value/symbol"
 )
+
+func (c *Checker) constantLocation(node ast.ExpressionNode) *position.Location {
+	switch node := node.(type) {
+	case *ast.ConstantLookupNode:
+		return c.constantLocation(node.Right)
+	default:
+		return node.Location()
+	}
+}
 
 // Checks whether all constants specified in `using` statements have been defined
 func (c *Checker) checkConstantPlaceholders() {
@@ -22,10 +32,15 @@ func (c *Checker) checkConstantPlaceholders() {
 			continue
 		}
 
+		prevDiagnostics := c.currentDiagnostics
+		programNode := c.ASTCache.GetAST(placeholder.Location.FilePath)
+		c.currentDiagnostics = programNode.Diagnostics
+
 		c.addFailureWithLocation(
 			fmt.Sprintf("undefined type or constant `%s`", lexer.Colorize(placeholder.FullName)),
 			placeholder.Location,
 		)
+		c.currentDiagnostics = prevDiagnostics
 	}
 	c.constantPlaceholders = nil
 }
@@ -50,6 +65,7 @@ const (
 )
 
 type constantDefinitionCheck struct {
+	diagnostics       *diagnostic.SyncDiagnosticList
 	lspData           *LSPData
 	constName         symbol.Symbol
 	filename          string
@@ -63,6 +79,7 @@ type constantDefinitionCheck struct {
 
 func (c *Checker) registerConstantCheck(fullName string, constName symbol.Symbol, namespace types.Namespace, node *ast.ConstantDeclarationNode) {
 	c.constantChecks.m[fullName] = &constantDefinitionCheck{
+		diagnostics:    c.currentDiagnostics,
 		lspData:        c.LSPData,
 		constantScopes: c.constantScopesCopy(),
 		methodScopes:   c.methodScopesCopy(),
@@ -89,13 +106,15 @@ func (c *Checker) replaceConstantPlaceholder(previousConstantType, newType types
 
 	placeholder.Replaced = true
 	usingConst := placeholder.Container[placeholder.AsName]
-	placeholder.Container[placeholder.AsName] = types.NewConstant(
+	newConstant := types.NewConstant(
 		usingConst.DocComment(),
-		usingConst.FullName,
+		usingConst.Name(),
+		usingConst.FullName(),
 		newType,
-		usingConst.Declaration(),
-		usingConst.Uses(),
+		usingConst.DeclarationFile(),
 	)
+	newConstant.UseFiles().CopyElements(usingConst.UseFiles())
+	placeholder.Container[placeholder.AsName] = newConstant
 }
 
 func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
@@ -110,7 +129,7 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 		)
 		return
 	}
-	container, constant, fullConstantName := c.resolveConstantForConstantDeclaration(node.Constant)
+	container, constantType, fullConstantName := c.resolveConstantForConstantDeclaration(node.Constant)
 	if container == nil {
 		node.SetType(types.Untyped{})
 		return
@@ -119,10 +138,12 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 	constantName := symbol.ToSymbol(extractConstantName(node.Constant))
 	node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
 
-	switch constant.(type) {
-	case *types.ConstantPlaceholder, nil:
-	default:
-		c.addRedeclaredConstantError(fullConstantName, node.Location())
+	if !c.IsLSPRecheck() {
+		switch constantType.(type) {
+		case *types.ConstantPlaceholder, nil:
+		default:
+			c.addRedeclaredConstantError(fullConstantName, node.Location())
+		}
 	}
 
 	if node.Initialiser == nil {
@@ -145,9 +166,14 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 			typ = declaredType
 		}
 
-		container.DefineConstant(node.DocComment(), constantName, typ, node.Location())
+		constant := container.DefineConstant(node.DocComment(), constantName, typ, node.Location().FilePath)
+		if c.LSPData != nil {
+			c.addIdentifierInstance(constant, c.constantLocation(node.Constant))
+			c.LSPData.AddDeclaration(fullConstantName, node.DocComment(), node.Location())
+			c.LSPData.AddHashInput("%s", constant.InspectSignature())
+		}
 		node.SetType(typ)
-		c.replaceConstantPlaceholder(constant, typ)
+		c.replaceConstantPlaceholder(constantType, typ)
 		if c.shouldCompile() {
 			c.compiler.CompileConstantDeclaration(node, container, constantName)
 		}
@@ -165,15 +191,21 @@ func (c *Checker) hoistConstantDeclaration(node *ast.ConstantDeclarationNode) {
 
 	node.TypeNode = c.checkTypeNode(node.TypeNode)
 	declaredType := c.TypeOf(node.TypeNode)
-	container.DefineConstant(node.DocComment(), constantName, declaredType, node.Location())
+	constant := container.DefineConstant(node.DocComment(), constantName, declaredType, node.Location().FilePath)
+	if c.LSPData != nil {
+		c.addIdentifierInstance(constant, c.constantLocation(node.Constant))
+		c.LSPData.AddDeclaration(fullConstantName, node.DocComment(), node.Location())
+		c.LSPData.AddHashInput("%s", constant.InspectSignature())
+	}
 	node.SetType(declaredType)
 	c.registerConstantCheck(fullConstantName, constantName, container, node)
-	c.replaceConstantPlaceholder(constant, declaredType)
+	c.replaceConstantPlaceholder(constantType, declaredType)
 }
 
 // Check constant definitions
 func (c *Checker) checkConstants() {
 	prevFilename := c.Filename
+	prevDiagnostics := c.currentDiagnostics
 	prevConstScopes := c.constantScopes
 	prevMethodScopes := c.methodScopes
 	prevLSPData := c.LSPData
@@ -183,6 +215,7 @@ func (c *Checker) checkConstants() {
 	for _, constName := range c.constantChecks.order {
 		constCheck := c.constantChecks.m[constName]
 		c.Filename = constCheck.filename
+		c.currentDiagnostics = constCheck.diagnostics
 		c.LSPData = constCheck.lspData
 		c.constantScopes = constCheck.constantScopes
 		c.methodScopes = constCheck.methodScopes
@@ -192,6 +225,7 @@ func (c *Checker) checkConstants() {
 
 	c.phase = prevPhase
 	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
 	c.constantScopes = prevConstScopes
 	c.methodScopes = prevMethodScopes
 	c.LSPData = prevLSPData
@@ -282,7 +316,10 @@ func (c *Checker) constantLookupType(node *ast.ConstantLookupNode) *ast.PublicCo
 		typ = types.Untyped{}
 	} else {
 		typ = c.resolveGenericType(constant.Type, node.Location())
-		constant.AppendUse(node.Right.Location())
+		constant.AddUseFile(node.Location().FilePath)
+		if c.LSPData != nil {
+			c.LSPData.AddUse(name, node.Right.Location())
+		}
 	}
 
 	newNode := ast.NewPublicConstantNode(
@@ -295,6 +332,12 @@ func (c *Checker) constantLookupType(node *ast.ConstantLookupNode) *ast.PublicCo
 
 func (c *Checker) resolveConstantType(constantExpression ast.ExpressionNode) (types.Type, string) {
 	switch constant := constantExpression.(type) {
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.resolveConstantType(constant.Expression)
 	case *ast.PublicConstantNode:
 		if constant.SkipTypechecking() {
 			return c.TypeOf(constant), constant.Value
@@ -303,7 +346,11 @@ func (c *Checker) resolveConstantType(constantExpression ast.ExpressionNode) (ty
 		if constantType == nil {
 			return types.Untyped{}, name
 		} else {
-			constantType.AppendUse(constant.Location())
+			constantType.AddUseFile(constant.Location().FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddUse(name, constant.Location())
+				c.addIdentifierInstance(constantType, constant.Location())
+			}
 			return constantType.Type, name
 		}
 	case *ast.PrivateConstantNode:
@@ -311,7 +358,11 @@ func (c *Checker) resolveConstantType(constantExpression ast.ExpressionNode) (ty
 		if constantType == nil {
 			return types.Untyped{}, name
 		} else {
-			constantType.AppendUse(constant.Location())
+			constantType.AddUseFile(constant.Location().FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddUse(name, constant.Location())
+				c.addIdentifierInstance(constantType, constant.Location())
+			}
 			return constantType.Type, name
 		}
 	case *ast.ConstantLookupNode:
@@ -319,14 +370,18 @@ func (c *Checker) resolveConstantType(constantExpression ast.ExpressionNode) (ty
 		if constantType == nil {
 			return types.Untyped{}, name
 		} else {
-			constantType.AppendUse(constant.Location())
+			constantType.AddUseFile(constant.Location().FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddUse(name, constant.Location())
+				c.addIdentifierInstance(constantType, constant.Location())
+			}
 			return constantType.Type, name
 		}
 	case *ast.GenericConstantNode:
 		typeNode, name := c.checkGenericConstantType(constant)
 		return c.TypeOf(typeNode), name
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, ""
 		}
 		panic(fmt.Sprintf("invalid constant node: %T", constantExpression))
@@ -341,6 +396,12 @@ func (c *Checker) resolveConstant(constantExpression ast.ExpressionNode) (*types
 		return c.resolvePrivateConstant(constant.Value, constant.Location())
 	case *ast.ConstantLookupNode:
 		return c.resolveConstantLookup(constant, nil, constant.Location())
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.resolveConstant(constant.Expression)
 	default:
 		return nil, ""
 	}
@@ -354,6 +415,12 @@ func (c *Checker) resolveConstantSubtype(constantExpression ast.ExpressionNode) 
 		return c.resolveType(constant.Value, constant.Location())
 	case *ast.ConstantLookupNode:
 		return c.resolveConstantLookupType(constant)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.resolveConstantSubtype(constant.Expression)
 	default:
 		return nil, ""
 	}
@@ -389,6 +456,10 @@ func (c *Checker) resolveConstantLookup(node *ast.ConstantLookupNode, typ types.
 	case ast.InferredExpressionNode:
 		name, namespace := c.inferConstantLookupNamespace(node.Left, typ, location)
 		if namespace != nil {
+			if c.LSPData != nil {
+				c.addIdentifierInstance(namespace, location)
+			}
+
 			leftContainerName = name
 			leftContainerType = namespace
 		} else {
@@ -472,8 +543,8 @@ func (c *Checker) resolveConstantLookup(node *ast.ConstantLookupNode, typ types.
 		)
 		return nil, constantName
 	}
-	if len(constant.FullName) > 0 {
-		constantName = constant.FullName
+	if len(constant.FullName()) > 0 {
+		constantName = constant.FullName()
 	}
 	if types.IsNoValue(constant.Type) || types.IsConstantPlaceholder(constant.Type) {
 		c.addInvalidValueInExpressionError(constantName, node.Right.Location())
@@ -483,6 +554,7 @@ func (c *Checker) resolveConstantLookup(node *ast.ConstantLookupNode, typ types.
 	if !c.checkConstantIfNecessary(constantName, node.Right.Location()) {
 		return nil, constantName
 	}
+	c.addIdentifierInstance(constant, node.Right.Location())
 	return constant, constantName
 }
 
@@ -496,8 +568,8 @@ func (c *Checker) resolvePublicConstant(name string, location *position.Location
 		}
 
 		var fullName string
-		if len(constant.FullName) > 0 {
-			fullName = constant.FullName
+		if len(constant.FullName()) > 0 {
+			fullName = constant.FullName()
 		} else {
 			fullName = types.MakeFullConstantName(constScope.container.Name(), name)
 		}
@@ -509,6 +581,7 @@ func (c *Checker) resolvePublicConstant(name string, location *position.Location
 			c.addInvalidValueInExpressionError(fullName, location)
 			return nil, fullName
 		}
+		c.addIdentifierInstance(constant, location)
 		return constant, fullName
 
 	}
@@ -533,8 +606,8 @@ func (c *Checker) resolvePrivateConstant(name string, location *position.Locatio
 		}
 
 		var fullName string
-		if len(constant.FullName) > 0 {
-			fullName = constant.FullName
+		if len(constant.FullName()) > 0 {
+			fullName = constant.FullName()
 		} else {
 			fullName = types.MakeFullConstantName(constScope.container.Name(), name)
 		}
@@ -546,8 +619,8 @@ func (c *Checker) resolvePrivateConstant(name string, location *position.Locatio
 			c.addInvalidValueInExpressionError(fullName, location)
 			return nil, fullName
 		}
+		c.addIdentifierInstance(constant, location)
 		return constant, fullName
-
 	}
 
 	c.addFailure(
@@ -610,7 +683,11 @@ func (c *Checker) checkConstantLookupNode(node *ast.ConstantLookupNode, inferred
 		} else {
 			c.addToConstantCache(symbol.ToSymbol(name))
 		}
-		constant.AppendUse(node.Right.Location())
+		constant.AddUseFile(node.Right.Location().FilePath)
+		if c.LSPData != nil {
+			c.LSPData.AddUse(name, node.Right.Location())
+			c.addIdentifierInstance(constant, node.Right.Location())
+		}
 	}
 
 	newNode := ast.NewPublicConstantNode(
@@ -635,7 +712,11 @@ func (c *Checker) checkPublicConstantNode(node *ast.PublicConstantNode) *ast.Pub
 	} else {
 		c.addToConstantCache(symbol.ToSymbol(name))
 	}
-	constant.AppendUse(node.Location())
+	constant.AddUseFile(node.Location().FilePath)
+	if c.LSPData != nil {
+		c.LSPData.AddUse(name, node.Location())
+		c.addIdentifierInstance(constant, node.Location())
+	}
 
 	node.Value = name
 	node.SetType(typ)
@@ -656,7 +737,11 @@ func (c *Checker) checkPrivateConstantNode(node *ast.PrivateConstantNode) *ast.P
 	} else {
 		c.addToConstantCache(symbol.ToSymbol(name))
 	}
-	constant.AppendUse(node.Location())
+	constant.AddUseFile(node.Location().FilePath)
+	if c.LSPData != nil {
+		c.LSPData.AddUse(name, node.Location())
+		c.addIdentifierInstance(constant, node.Location())
+	}
 
 	node.Value = name
 	node.SetType(typ)

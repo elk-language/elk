@@ -1060,6 +1060,15 @@ func (c *GoCompiler) astNodeToGoSource(node ast.Node, spliceInfo *goAstSpliceInf
 			node.MacroType(c.checker.Env()),
 			value.FetchGoType("*ast.MacroBoundaryNode"),
 		)
+	case *ast.MacroArgumentNode:
+		return newGoValue(
+			fmt.Sprintf("ast.NewMacroArgumentNode(%s, %s)",
+				c.locationToGoSource(n.Location()),
+				c.astNodeToGoSource(n.Expression, spliceInfo).value,
+			),
+			node.MacroType(c.checker.Env()),
+			value.FetchGoType("*ast.MacroArgumentNode"),
+		)
 	case *ast.MacroCallNode:
 		return newGoValue(
 			fmt.Sprintf("ast.NewMacroCallNode(%s, %s, %s, %s, %s, %s)",

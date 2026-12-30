@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -19,31 +20,37 @@ type NumericForExpressionNode struct {
 	ThenBody    []StatementNode // then expression body
 }
 
-func (n *NumericForExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var init ExpressionNode
-	if n.Initialiser != nil {
-		init = n.Initialiser.splice(loc, args, unquote).(ExpressionNode)
-	}
+func (n *NumericForExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var init ExpressionNode
+			if n.Initialiser != nil {
+				init = n.Initialiser.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	var condition ExpressionNode
-	if n.Condition != nil {
-		condition = n.Condition.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var condition ExpressionNode
+			if n.Condition != nil {
+				condition = n.Condition.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	var increment ExpressionNode
-	if n.Increment != nil {
-		increment = n.Increment.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var increment ExpressionNode
+			if n.Increment != nil {
+				increment = n.Increment.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	thenBody := SpliceSlice(n.ThenBody, loc, args, unquote)
+			thenBody := SpliceSlice(n.ThenBody, loc, args, newFlags)
 
-	return &NumericForExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Initialiser:   init,
-		Condition:     condition,
-		Increment:     increment,
-		ThenBody:      thenBody,
-	}
+			return &NumericForExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Initialiser:   init,
+				Condition:     condition,
+				Increment:     increment,
+				ThenBody:      thenBody,
+			}
+		},
+	)
 }
 
 func (n *NumericForExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value"
@@ -19,6 +20,7 @@ type IdentifierNode interface {
 }
 
 func (*InvalidNode) identifierNode()           {}
+func (*MacroArgumentNode) identifierNode()     {}
 func (*MacroNameNode) identifierNode()         {}
 func (*PublicIdentifierNode) identifierNode()  {}
 func (*PrivateIdentifierNode) identifierNode() {}
@@ -30,6 +32,8 @@ func IdentifierToString(ident IdentifierNode) string {
 		return ident.Value
 	case *PrivateIdentifierNode:
 		return ident.Value
+	case *MacroArgumentNode:
+		return IdentifierToString(ident.Expression.(IdentifierNode))
 	}
 
 	return ""
@@ -41,11 +45,17 @@ type PublicIdentifierNode struct {
 	Value string
 }
 
-func (n *PublicIdentifierNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &PublicIdentifierNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *PublicIdentifierNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &PublicIdentifierNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *PublicIdentifierNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -152,11 +162,17 @@ type PrivateIdentifierNode struct {
 
 var PrivateIdentifierRegexp = regexp.MustCompile(`^_[\p{L}\p{N}_]*$`)
 
-func (n *PrivateIdentifierNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &PrivateIdentifierNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *PrivateIdentifierNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &PrivateIdentifierNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *PrivateIdentifierNode) MacroType(env *types.GlobalEnvironment) types.Type {

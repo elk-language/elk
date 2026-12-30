@@ -39,6 +39,7 @@ type signatureCheckEntry struct {
 	flags          bitfield.BitField32
 	mode           mode
 	node           ast.Node
+	diagnostics    *diagnostic.SyncDiagnosticList
 }
 
 func (c *Checker) registerSignatureCheck(node ast.Node) {
@@ -50,6 +51,7 @@ func (c *Checker) registerSignatureCheck(node ast.Node) {
 		flags:          c.flags,
 		mode:           c.mode,
 		selfType:       c.selfType,
+		diagnostics:    c.currentDiagnostics,
 	}
 
 	if entries, exists := c.signatureChecks.GetOk(namespaceName); exists {
@@ -76,12 +78,14 @@ func (c *Checker) checkSignatures(methodSignatures *[]signatureCheckEntry) {
 		prevSelfType := c.selfType
 		prevFlags := c.flags
 		prevMode := c.mode
+		prevDiagnostics := c.currentDiagnostics
 
 		c.constantScopes = signatureCheck.constantScopes
 		c.methodScopes = signatureCheck.methodScopes
 		c.selfType = signatureCheck.selfType
 		c.flags = signatureCheck.flags
 		c.mode = signatureCheck.mode
+		c.currentDiagnostics = signatureCheck.diagnostics
 
 		switch node := signatureCheck.node.(type) {
 		case *ast.MethodDefinitionNode:
@@ -101,7 +105,7 @@ func (c *Checker) checkSignatures(methodSignatures *[]signatureCheckEntry) {
 		case *ast.AttrDeclarationNode:
 			c.checkSignatureOfAttrDeclaration(node)
 		default:
-			if c.IsLSP() {
+			if c.HasLSPData() {
 				return
 			}
 			panic(fmt.Sprintf("invalid signature definition node: %T", node))
@@ -112,6 +116,7 @@ func (c *Checker) checkSignatures(methodSignatures *[]signatureCheckEntry) {
 		c.selfType = prevSelfType
 		c.flags = prevFlags
 		c.mode = prevMode
+		c.currentDiagnostics = prevDiagnostics
 	}
 
 	*methodSignatures = nil
@@ -120,52 +125,72 @@ func (c *Checker) checkSignatures(methodSignatures *[]signatureCheckEntry) {
 // Gathers all declarations of methods, constants and instance variables
 func (c *Checker) hoistMethodDefinitions(statements []ast.StatementNode) {
 	for _, statement := range statements {
-		stmt, ok := statement.(*ast.ExpressionStatementNode)
-		if !ok {
-			continue
-		}
-
-		expression := stmt.Expression
-
-		switch expr := expression.(type) {
-		case *ast.UsingExpressionNode:
-			c.checkUsingExpressionForMethods(expr)
-		case *ast.MacroBoundaryNode:
-			c.hoistMethodDefinitions(expr.Body)
-		case *ast.ConstantDeclarationNode:
-			c.hoistConstantDeclaration(expr)
-		case *ast.AliasDeclarationNode:
-			c.hoistAliasDeclaration(expr)
-		case *ast.MethodDefinitionNode:
-			c.hoistMethodDefinition(expr)
-		case *ast.MethodSignatureDefinitionNode:
-			c.hoistMethodSignatureDefinition(expr)
-		case *ast.InitDefinitionNode:
-			stmt.Expression = c.hoistInitDefinition(expr)
-		case *ast.InstanceVariableDeclarationNode:
-			c.hoistInstanceVariableDeclaration(expr)
-		case *ast.InstanceValueDeclarationNode:
-			c.hoistInstanceValueDeclaration(expr)
-		case *ast.GetterDeclarationNode:
-			c.hoistGetterDeclaration(expr)
-		case *ast.SetterDeclarationNode:
-			c.hoistSetterDeclaration(expr)
-		case *ast.AttrDeclarationNode:
-			c.hoistAttrDeclaration(expr)
-		case *ast.ModuleDeclarationNode:
-			c.hoistMethodDefinitionsWithinModule(expr)
-		case *ast.ClassDeclarationNode:
-			c.hoistMethodDefinitionsWithinClass(expr)
-		case *ast.MixinDeclarationNode:
-			c.hoistMethodDefinitionsWithinMixin(expr)
-		case *ast.InterfaceDeclarationNode:
-			c.hoistMethodDefinitionsWithinInterface(expr)
-		case *ast.SingletonBlockExpressionNode:
-			c.hoistMethodDefinitionsWithinSingleton(expr)
-		case *ast.ExtendWhereBlockExpressionNode:
-			c.hoistMethodDefinitionsWithinExtendWhere(expr)
-		}
+		c.hoistMethodDefinitionsInStatement(statement)
 	}
+}
+
+func (c *Checker) hoistMethodDefinitionsInStatement(statement ast.StatementNode) {
+	stmt, ok := statement.(*ast.ExpressionStatementNode)
+	if !ok {
+		return
+	}
+
+	stmt.Expression = c.hoistMethodDefinitionsInExpression(stmt.Expression)
+}
+
+func (c *Checker) hoistMethodDefinitionsInExpression(expression ast.ExpressionNode) ast.ExpressionNode {
+	switch expr := expression.(type) {
+	case *ast.UsingExpressionNode:
+		c.checkUsingExpressionForMethods(expr)
+	case *ast.MacroBoundaryNode:
+		prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+		c.flags.SetFlag(inExpandedMacroFlag)
+
+		c.hoistMethodDefinitions(expr.Body)
+
+		c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+
+		c.hoistMethodDefinitionsInExpression(expr.Expression)
+
+		c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+	case *ast.ConstantDeclarationNode:
+		c.hoistConstantDeclaration(expr)
+	case *ast.AliasDeclarationNode:
+		c.hoistAliasDeclaration(expr)
+	case *ast.MethodDefinitionNode:
+		c.hoistMethodDefinition(expr)
+	case *ast.MethodSignatureDefinitionNode:
+		c.hoistMethodSignatureDefinition(expr)
+	case *ast.InitDefinitionNode:
+		return c.hoistInitDefinition(expr)
+	case *ast.InstanceVariableDeclarationNode:
+		c.hoistInstanceVariableDeclaration(expr)
+	case *ast.InstanceValueDeclarationNode:
+		c.hoistInstanceValueDeclaration(expr)
+	case *ast.GetterDeclarationNode:
+		c.hoistGetterDeclaration(expr)
+	case *ast.SetterDeclarationNode:
+		c.hoistSetterDeclaration(expr)
+	case *ast.AttrDeclarationNode:
+		c.hoistAttrDeclaration(expr)
+	case *ast.ModuleDeclarationNode:
+		c.hoistMethodDefinitionsWithinModule(expr)
+	case *ast.ClassDeclarationNode:
+		c.hoistMethodDefinitionsWithinClass(expr)
+	case *ast.MixinDeclarationNode:
+		c.hoistMethodDefinitionsWithinMixin(expr)
+	case *ast.InterfaceDeclarationNode:
+		c.hoistMethodDefinitionsWithinInterface(expr)
+	case *ast.SingletonBlockExpressionNode:
+		c.hoistMethodDefinitionsWithinSingleton(expr)
+	case *ast.ExtendWhereBlockExpressionNode:
+		c.hoistMethodDefinitionsWithinExtendWhere(expr)
+	}
+
+	return expression
 }
 
 func (c *Checker) hoistInitDefinition(initNode *ast.InitDefinitionNode) *ast.MethodDefinitionNode {
@@ -225,6 +250,11 @@ func (c *Checker) hoistAliasEntry(node *ast.AliasDeclarationEntry, namespace typ
 	}
 
 	alias := aliasedMethod.CreateAlias(newName)
+	if c.LSPData != nil {
+		c.addIdentifierInstance(aliasedMethod, node.OldName.Location())
+		c.addIdentifierInstance(alias, node.NewName.Location())
+		c.LSPData.AddHashInput("alias %s, %s", namespace.Name(), node.NewName)
+	}
 	alias.SetNative(c.IsHeader())
 	namespace.SetMethod(newName, alias)
 }
@@ -530,7 +560,7 @@ func (c *Checker) checkUsingEntryWithSubentriesForMethods(node *ast.UsingEntryWi
 			c.checkUsingMethodLookupEntryNode(node.Namespace, value, asName, s.Location())
 		case *ast.PublicConstantNode, *ast.PublicConstantAsNode, *ast.MacroNameNode:
 		default:
-			if c.IsLSP() {
+			if c.HasLSPData() {
 				return
 			}
 			panic(fmt.Sprintf("invalid using subentry node: %T", subentry))
@@ -563,6 +593,10 @@ func (c *Checker) checkSignatureOfMethodDefinition(node *ast.MethodDefinitionNod
 	)
 	method.Node = node
 	node.SetType(method)
+	if c.LSPData != nil {
+		c.addIdentifierInstance(method, node.Name.Location())
+		c.LSPData.HashInput.Add(method.InspectIdentifierSignature())
+	}
 	c.registerMethodBodyCheck(method, node)
 	if mod != nil {
 		c.popConstScope(node.Span().EndPos)
@@ -591,6 +625,10 @@ func (c *Checker) checkSignatureOfMethodSignatureDefinition(node *ast.MethodSign
 		node.ThrowType,
 		node.Location(),
 	)
+	if c.LSPData != nil {
+		c.addIdentifierInstance(method, node.Name.Location())
+		c.LSPData.HashInput.Add(method.InspectIdentifierSignature())
+	}
 	if mod != nil {
 		c.popConstScope(node.Span().EndPos)
 	}
@@ -599,6 +637,7 @@ func (c *Checker) checkSignatureOfMethodSignatureDefinition(node *ast.MethodSign
 
 func (c *Checker) newMethodChecker(
 	lspData *LSPData,
+	diagnostics *diagnostic.SyncDiagnosticList,
 	funcName string,
 	constScopes []*constantScope,
 	methodScopes []*methodScope,
@@ -610,18 +649,19 @@ func (c *Checker) newMethodChecker(
 	loc *position.Location,
 ) *Checker {
 	checker := &Checker{
-		LSPData:        lspData,
-		runtimeEnv:     c.runtimeEnv,
-		Filename:       loc.FilePath,
-		mode:           mode,
-		phase:          methodCheckPhase,
-		selfType:       selfType,
-		returnType:     returnType,
-		throwType:      throwType,
-		constantScopes: constScopes,
-		methodScopes:   methodScopes,
-		Errors:         c.Errors,
-		flags:          c.flags,
+		GlobalData:         c.GlobalData,
+		LSPData:            lspData,
+		runtimeEnv:         c.runtimeEnv,
+		Filename:           loc.FilePath,
+		mode:               mode,
+		phase:              methodCheckPhase,
+		selfType:           selfType,
+		returnType:         returnType,
+		throwType:          throwType,
+		constantScopes:     constScopes,
+		methodScopes:       methodScopes,
+		currentDiagnostics: diagnostics,
+		flags:              c.flags,
 		localEnvs: []*localEnvironment{
 			newLocalEnvironment(nil, defaultLocalEnvType, loc.Span),
 		},
@@ -629,7 +669,7 @@ func (c *Checker) newMethodChecker(
 		methodCache:          concurrent.NewSlice[*types.Method](),
 		threadPool:           threadPool,
 	}
-	checker.compiler = compiler.CreateCompiler(funcName, c.compiler, checker, loc, c.Errors, c.IsREPL())
+	checker.compiler = compiler.CreateCompiler(funcName, c.compiler, checker, loc, c.currentDiagnostics, c.IsREPL())
 
 	return checker
 }
@@ -645,16 +685,23 @@ func (c *Checker) checkMethodPlaceholders() {
 			continue
 		}
 
+		prevDiagnostics := c.currentDiagnostics
+		programNode := c.ASTCache.GetAST(placeholder.Location().FilePath)
+		c.currentDiagnostics = programNode.Diagnostics
+
 		c.addFailureWithLocation(
-			fmt.Sprintf("undefined method `%s`", lexer.Colorize(placeholder.FullName)),
+			fmt.Sprintf("undefined method `%s`", lexer.Colorize(placeholder.FullName())),
 			placeholder.Location(),
 		)
+
+		c.currentDiagnostics = prevDiagnostics
 	}
 	c.methodPlaceholders = nil
 }
 
 type methodBodyCheckEntry struct {
 	lspData        *LSPData
+	diagnostics    *diagnostic.SyncDiagnosticList
 	method         *types.Method
 	constantScopes []*constantScope
 	methodScopes   []*methodScope
@@ -669,6 +716,7 @@ func (c *Checker) registerMethodBodyCheck(method *types.Method, node *ast.Method
 
 	c.methodBodyChecks = append(c.methodBodyChecks, methodBodyCheckEntry{
 		lspData:        c.LSPData,
+		diagnostics:    c.currentDiagnostics,
 		method:         method,
 		constantScopes: c.constantScopesCopyWithoutCache(),
 		methodScopes:   c.methodScopesCopyWithoutCache(),
@@ -697,6 +745,7 @@ func (c *Checker) checkMethodBodies() {
 
 			methodChecker := c.newMethodChecker(
 				methodCheck.lspData,
+				methodCheck.diagnostics,
 				elkName,
 				methodCheck.constantScopes,
 				methodCheck.methodScopes,
@@ -744,6 +793,10 @@ func (c *Checker) checkMethodInConstant(method *types.Method, usedInConstants ds
 		c.checkMethodInConstant(calledMethod, usedInConstants)
 	}
 
+	prevDiagnostics := c.currentDiagnostics
+	programNode := c.ASTCache.GetAST(method.DeclarationFile())
+	c.currentDiagnostics = programNode.Diagnostics
+
 	for usedInConstant := range usedInConstants {
 		if method.UsedConstants.Contains(usedInConstant) {
 			c.addFailureWithLocation(
@@ -756,6 +809,8 @@ func (c *Checker) checkMethodInConstant(method *types.Method, usedInConstants ds
 			)
 		}
 	}
+
+	c.currentDiagnostics = prevDiagnostics
 }
 
 func (c *Checker) declareMethodForGetter(node *ast.AttributeParameterNode, docComment string, pure bool) {
@@ -778,6 +833,11 @@ func (c *Checker) declareMethodForGetter(node *ast.AttributeParameterNode, docCo
 		node.Location(),
 	)
 	method.SetAttribute(true)
+
+	if c.LSPData != nil {
+		c.addIdentifierInstance(method, node.Name.Location())
+		c.LSPData.HashInput.Add(method.InspectIdentifierSignature())
+	}
 
 	init := node.Initialiser
 	var body []ast.StatementNode
@@ -897,6 +957,11 @@ func (c *Checker) declareMethodForSetter(node *ast.AttributeParameterNode, docCo
 		node.Location(),
 	)
 	method.SetAttribute(true)
+
+	if c.LSPData != nil {
+		c.addIdentifierInstance(method, node.Name.Location())
+		c.LSPData.HashInput.Add(method.InspectIdentifierSignature())
+	}
 
 	methodNode := ast.NewMethodDefinitionNode(
 		node.Location(),
@@ -1275,7 +1340,7 @@ func (c *Checker) checkMethod(
 			p.Initialiser = initNode
 			p.TypeNode = declaredTypeNode
 		default:
-			if c.IsLSP() {
+			if c.HasLSPData() {
 				return nil, nil
 			}
 			panic(fmt.Sprintf("invalid parameter type: %T", param))
@@ -1653,9 +1718,13 @@ func (c *Checker) checkMethodArgumentsAndInferTypeArguments(
 		return method, posArgs, typeArgs
 	}
 
-	prevDiagnostics := c.Errors
+	prevDiagnostics := c.currentDiagnostics
+	prevIgnoresFailure := c.ignoresFailure()
+
 	tempDiagnostics := diagnostic.NewSyncDiagnosticList()
-	c.Errors = tempDiagnostics
+	c.currentDiagnostics = tempDiagnostics
+	c.setIgnoresFailure(true)
+
 	for overload := range method.ReversedOverloads() {
 		tempDiagnostics.Clear()
 
@@ -1675,12 +1744,14 @@ func (c *Checker) checkMethodArgumentsAndInferTypeArguments(
 		)
 
 		if !tempDiagnostics.IsFailure() {
-			c.Errors = prevDiagnostics
+			c.currentDiagnostics = prevDiagnostics
+			c.setIgnoresFailure(prevIgnoresFailure)
 			return overload, posArgs, typeArgs
 		}
 	}
 
-	c.Errors = prevDiagnostics
+	c.currentDiagnostics = prevDiagnostics
+	c.setIgnoresFailure(prevIgnoresFailure)
 
 	errDetailsBuff := new(strings.Builder)
 
@@ -1940,7 +2011,7 @@ func (c *Checker) _checkMethodArgumentsAndInferTypeArguments(
 			case *ast.DoubleSplatExpressionNode:
 				continue
 			default:
-				if c.IsLSP() {
+				if c.HasLSPData() {
 					return
 				}
 				panic(fmt.Sprintf("invalid named argument node: %T", namedArgI))
@@ -2057,7 +2128,7 @@ func (c *Checker) _checkMethodArgumentsAndInferTypeArguments(
 					result,
 				)
 			default:
-				if c.IsLSP() {
+				if c.HasLSPData() {
 					return
 				}
 				panic(fmt.Sprintf("invalid named argument node: %T", namedArgI))
@@ -2296,7 +2367,7 @@ func (c *Checker) checkSimpleMethodCall(
 		nonNilableReceiverType := c.ToNonNilable(receiverType)
 		method = c.GetMethod(nonNilableReceiverType, methodName, location)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return
 		}
 		panic(fmt.Sprintf("invalid call operator: %#v", op))
@@ -2308,6 +2379,7 @@ func (c *Checker) checkSimpleMethodCall(
 	}
 
 	c.addToMethodCache(method)
+	c.addUseLocationToMethod(method, location)
 
 	method, typedPositionalArguments := c.checkMethodArguments(method, typeArgumentNodes, positionalArgumentNodes, namedArgumentNodes, location)
 	if method == nil {
@@ -2359,7 +2431,7 @@ func (c *Checker) checkBinaryOpMethodCall(
 		nil,
 		[]ast.ExpressionNode{node.Right},
 		nil,
-		node.Location(),
+		node.Op.Location(),
 	)
 	if chosenMethodName != methodName {
 		newNode := ast.NewMethodCallNode(
@@ -2442,6 +2514,8 @@ func (c *Checker) declareMethod(
 		location,
 	)
 }
+
+const poolParamDocComment = "Predefined parameter for async methods that let's the caller specify which thread pool should be used to execute the promise created by the async call."
 
 func (c *Checker) declareMethodWithBase(
 	baseMethod *types.Method,
@@ -2550,7 +2624,7 @@ func (c *Checker) declareMethodWithBase(
 			typeParams = append(typeParams, t)
 			typeParamNode.SetType(t)
 			typeParamMod.DefineSubtype(t.Name, t)
-			typeParamMod.DefineConstant("", t.Name, types.NoValue{}, nil)
+			typeParamMod.DefineConstant("", t.Name, types.NoValue{}, "")
 		}
 	}
 
@@ -2591,18 +2665,22 @@ func (c *Checker) declareMethodWithBase(
 			}
 			name := symbol.ToSymbol(pName)
 			paramType := types.NewParameter(
+				p.DocComment(),
 				name,
 				declaredType,
 				kind,
 				false,
 			)
+			if c.LSPData != nil {
+				c.addIdentifierInstance(paramType, p.Name.Location())
+			}
 			p.SetType(paramType)
 			params = append(params, paramType)
 		case *ast.MethodParameterNode:
 			pName := c.identifierToName(p.Name)
 			var declaredType types.Type
 			if p.SetInstanceVariable {
-				currentIvar, _ := c.getInstanceVariableIn(symbol.ToSymbol(pName), methodNamespace)
+				currentIvar, ivarNamespace := c.getInstanceVariableIn(symbol.ToSymbol(pName), methodNamespace)
 				if p.TypeNode == nil {
 					if currentIvar == nil {
 						c.addFailure(
@@ -2613,15 +2691,17 @@ func (c *Checker) declareMethodWithBase(
 							p.Location(),
 						)
 					} else {
+						c.addUseLocationToInstanceVariable(currentIvar, ivarNamespace, p.Name.Location())
 						declaredType = currentIvar.Type
 					}
 				} else {
 					p.TypeNode = c.checkTypeNode(p.TypeNode)
 					declaredType = c.TypeOf(p.TypeNode)
 					if currentIvar != nil {
+						c.addUseLocationToInstanceVariable(currentIvar, ivarNamespace, p.Name.Location())
 						c.checkCanAssignInstanceVariable(pName, declaredType, currentIvar, p.TypeNode.Location())
 					} else {
-						c.declareInstanceVariable(symbol.ToSymbol(pName), declaredType, "", isImmutable, p.Location())
+						c.declareInstanceVariable(symbol.ToSymbol(pName), declaredType, "", isImmutable, p.Location(), p.Location())
 					}
 				}
 			} else if p.TypeNode != nil {
@@ -2650,11 +2730,15 @@ func (c *Checker) declareMethodWithBase(
 			}
 			name := symbol.ToSymbol(pName)
 			paramType := types.NewParameter(
+				p.DocComment(),
 				name,
 				declaredType,
 				kind,
 				false,
 			)
+			if c.LSPData != nil {
+				c.addIdentifierInstance(paramType, p.Name.Location())
+			}
 			p.SetType(paramType)
 			params = append(params, paramType)
 		case *ast.SignatureParameterNode:
@@ -2686,11 +2770,13 @@ func (c *Checker) declareMethodWithBase(
 			}
 			name := symbol.ToSymbol(pName)
 			paramType := types.NewParameter(
+				p.DocComment(),
 				name,
 				declaredType,
 				kind,
 				false,
 			)
+			c.addIdentifierInstance(paramType, p.Name.Location())
 			p.SetType(paramType)
 			params = append(params, paramType)
 		default:
@@ -2702,6 +2788,7 @@ func (c *Checker) declareMethodWithBase(
 	}
 	if async {
 		paramType := types.NewParameter(
+			poolParamDocComment,
 			symbol.ToSymbol("_pool"),
 			c.Std(symbol.C_ThreadPool),
 			types.DefaultValueParameterKind,
@@ -3904,6 +3991,22 @@ func (c *Checker) resolveMethodCollectionForUnion(methods []*types.Method, errLo
 	method.Overloads = nil
 	method.DerivedFrom = methods
 	return method
+}
+
+func (c *Checker) addUseLocationToMethod(method *types.Method, loc *position.Location) {
+	if c.LSPData == nil || loc == nil {
+		return
+	}
+
+	c.addIdentifierInstance(method, loc)
+	method.AddUseFile(loc.FilePath)
+
+	methodKey := types.Inspect(method)
+	c.LSPData.AddUse(methodKey, loc)
+
+	for _, originMethod := range method.DerivedFrom {
+		c.addUseLocationToMethod(originMethod, loc)
+	}
 }
 
 func (c *Checker) getMethodInIntersection(typ *types.Intersection, name symbol.Symbol, errLoc *position.Location) *types.Method {

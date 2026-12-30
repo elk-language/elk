@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -21,30 +22,36 @@ type ClosureLiteralNode struct {
 	Pure       bool
 }
 
-func (n *ClosureLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	params := SpliceSlice(n.Parameters, loc, args, unquote)
+func (n *ClosureLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			params := SpliceSlice(n.Parameters, loc, args, newFlags)
 
-	var returnType TypeNode
-	if n.ReturnType != nil {
-		returnType = n.ReturnType.splice(loc, args, unquote).(TypeNode)
-	}
+			var returnType TypeNode
+			if n.ReturnType != nil {
+				returnType = n.ReturnType.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	var throwType TypeNode
-	if n.ThrowType != nil {
-		throwType = n.ThrowType.splice(loc, args, unquote).(TypeNode)
-	}
+			var throwType TypeNode
+			if n.ThrowType != nil {
+				throwType = n.ThrowType.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	body := SpliceSlice(n.Body, loc, args, unquote)
+			body := SpliceSlice(n.Body, loc, args, newFlags)
 
-	return &ClosureLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Parameters:    params,
-		ReturnType:    returnType,
-		ThrowType:     throwType,
-		Pure:          n.Pure,
-		Lambda:        n.Lambda,
-		Body:          body,
-	}
+			return &ClosureLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Parameters:    params,
+				ReturnType:    returnType,
+				ThrowType:     throwType,
+				Pure:          n.Pure,
+				Lambda:        n.Lambda,
+				Body:          body,
+			}
+		},
+	)
 }
 
 func (n *ClosureLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {

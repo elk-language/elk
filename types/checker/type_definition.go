@@ -7,6 +7,7 @@ import (
 	"github.com/elk-language/elk/lexer"
 	"github.com/elk-language/elk/parser/ast"
 	"github.com/elk-language/elk/position"
+	"github.com/elk-language/elk/position/diagnostic"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value/symbol"
 )
@@ -55,14 +56,16 @@ func newTypeDefinitionChecks() *typeDefinitionChecks {
 }
 
 type typeDefinitionCheckEntry struct {
+	diagnostics    *diagnostic.SyncDiagnosticList
 	filename       string
 	constantScopes []*constantScope
 	node           ast.ExpressionNode
 	isNative       bool
 }
 
-func newTypeDefinitionCheckEntry(filename string, constScopes []*constantScope, node ast.ExpressionNode, isNative bool) *typeDefinitionCheckEntry {
+func newTypeDefinitionCheckEntry(diagnostics *diagnostic.SyncDiagnosticList, filename string, constScopes []*constantScope, node ast.ExpressionNode, isNative bool) *typeDefinitionCheckEntry {
 	return &typeDefinitionCheckEntry{
+		diagnostics:    diagnostics,
 		filename:       filename,
 		constantScopes: constScopes,
 		node:           node,
@@ -73,24 +76,28 @@ func newTypeDefinitionCheckEntry(filename string, constScopes []*constantScope, 
 func (c *Checker) replaceSimpleNamespacePlaceholder(placeholder *types.ConstantPlaceholder, subtype, constant types.Type) {
 	placeholder.Replaced = true
 	usingConst := placeholder.Container[placeholder.AsName]
-	placeholder.Container[placeholder.AsName] = types.NewConstant(
+	newConstant := types.NewConstant(
 		usingConst.DocComment(),
-		usingConst.FullName,
+		usingConst.Name(),
+		usingConst.FullName(),
 		constant,
-		usingConst.Declaration(),
-		usingConst.Uses(),
+		usingConst.DeclarationFile(),
 	)
+	newConstant.UseFiles().CopyElements(usingConst.UseFiles())
+	placeholder.Container[placeholder.AsName] = newConstant
 
 	placeholder.Sibling.Replaced = true
 	subtypeContainer := placeholder.Sibling.Container
 	usingSubtype := subtypeContainer[placeholder.AsName]
-	subtypeContainer[placeholder.AsName] = types.NewConstant(
+	newSubtype := types.NewConstant(
 		usingSubtype.DocComment(),
-		usingSubtype.FullName,
+		usingSubtype.Name(),
+		usingSubtype.FullName(),
 		subtype,
-		usingSubtype.Declaration(),
-		usingSubtype.Uses(),
+		usingSubtype.DeclarationFile(),
 	)
+	newSubtype.UseFiles().CopyElements(usingSubtype.UseFiles())
+	subtypeContainer[placeholder.AsName] = newSubtype
 }
 
 func (c *Checker) registerNamespaceDeclarationCheck(name string, node ast.ExpressionNode, typ types.Type, isNative bool) {
@@ -98,6 +105,7 @@ func (c *Checker) registerNamespaceDeclarationCheck(name string, node ast.Expres
 		name,
 		typ,
 		newTypeDefinitionCheckEntry(
+			c.currentDiagnostics,
 			c.Filename,
 			c.constantScopesCopy(),
 			node,
@@ -115,13 +123,15 @@ func (c *Checker) replaceTypePlaceholder(previousConstantType, newType types.Typ
 	placeholder = placeholder.Sibling
 	placeholder.Replaced = true
 	usingConst := placeholder.Container[placeholder.AsName]
-	placeholder.Container[placeholder.AsName] = types.NewConstant(
+	newConstant := types.NewConstant(
 		usingConst.DocComment(),
-		usingConst.FullName,
+		usingConst.Name(),
+		usingConst.FullName(),
 		newType,
-		usingConst.Declaration(),
-		usingConst.Uses(),
+		usingConst.DeclarationFile(),
 	)
+	newConstant.UseFiles().CopyElements(usingConst.UseFiles())
+	placeholder.Container[placeholder.AsName] = newConstant
 }
 
 func (c *Checker) registerNamedTypeCheck(node *ast.TypeDefinitionNode) {
@@ -138,8 +148,11 @@ func (c *Checker) registerNamedTypeCheck(node *ast.TypeDefinitionNode) {
 		c.addRedeclaredConstantError(fullConstantName, node.Constant.Location())
 	}
 
-	namedType := types.NewNamedType(node.DocComment(), fullConstantName, nil, node.Location())
-	container.DefineConstant("", constantName, types.NoValue{}, nil)
+	namedType := types.NewNamedType(node.DocComment(), fullConstantName, nil, node.Location().FilePath)
+	if c.LSPData != nil {
+		c.LSPData.AddDeclaration(fullConstantName, node.DocComment(), node.Location())
+	}
+	container.DefineConstant("", constantName, types.NoValue{}, "")
 	container.DefineSubtype(constantName, namedType)
 	node.SetType(namedType)
 	c.replaceTypePlaceholder(constant, namedType)
@@ -148,6 +161,7 @@ func (c *Checker) registerNamedTypeCheck(node *ast.TypeDefinitionNode) {
 		namedType.Name,
 		namedType,
 		newTypeDefinitionCheckEntry(
+			c.currentDiagnostics,
 			c.Filename,
 			c.constantScopesCopy(),
 			node,
@@ -170,11 +184,16 @@ func (c *Checker) registerGenericNamedTypeCheck(node *ast.GenericTypeDefinitionN
 	}
 
 	namedType := types.NewGenericNamedType(
+		node.DocComment(),
 		fullConstantName,
 		nil,
 		nil,
+		node.Location().FilePath,
 	)
-	container.DefineConstant("", constantName, types.NoValue{}, nil)
+	if c.LSPData != nil {
+		c.LSPData.AddDeclaration(fullConstantName, node.DocComment(), node.Location())
+	}
+	container.DefineConstant("", constantName, types.NoValue{}, "")
 	container.DefineSubtype(constantName, namedType)
 	node.SetType(namedType)
 	c.replaceTypePlaceholder(constant, namedType)
@@ -183,6 +202,7 @@ func (c *Checker) registerGenericNamedTypeCheck(node *ast.GenericTypeDefinitionN
 		namedType.Name,
 		namedType,
 		newTypeDefinitionCheckEntry(
+			c.currentDiagnostics,
 			c.Filename,
 			c.constantScopesCopyWithoutCache(),
 			node,
@@ -208,6 +228,10 @@ func (c *Checker) checkNamedType(node *ast.TypeDefinitionNode) bool {
 	typeNode := c.checkTypeNode(node.TypeNode)
 	typ := c.TypeOf(typeNode)
 	namedType.Type = typ
+
+	if c.LSPData != nil {
+		c.LSPData.HashInput.Add(namedType.InspectSignature())
+	}
 
 	return true
 }
@@ -241,7 +265,7 @@ func (c *Checker) checkGenericNamedType(node *ast.GenericTypeDefinitionNode) boo
 		typeParams = append(typeParams, t)
 		typeParamNode.SetType(t)
 		typeParamMod.DefineSubtype(t.Name, t)
-		typeParamMod.DefineConstant("", t.Name, types.NoValue{}, nil)
+		typeParamMod.DefineConstant("", t.Name, types.NoValue{}, "")
 	}
 
 	prevMode := c.mode
@@ -251,6 +275,10 @@ func (c *Checker) checkGenericNamedType(node *ast.GenericTypeDefinitionNode) boo
 	typ := c.TypeOf(node.TypeNode)
 	namedType.Type = typ
 	namedType.TypeParameters = typeParams
+
+	if c.LSPData != nil {
+		c.LSPData.HashInput.Add(namedType.InspectSignature())
+	}
 
 	c.mode = prevMode
 	c.popConstScope(node.Span().EndPos)
@@ -302,10 +330,12 @@ func (c *Checker) checkTypeDefinitionForMacros(typedefCheck *typeDefinitionCheck
 
 	typedefCheck.state = CHECKING_MACRO_TYPEDEF
 
-	oldFilename := c.Filename
-	oldConstantScopes := c.constantScopes
+	prevFilename := c.Filename
+	prevDiagnostics := c.currentDiagnostics
+	prevConstantScopes := c.constantScopes
 	for _, entry := range typedefCheck.entries {
 		c.Filename = entry.filename
+		c.currentDiagnostics = entry.diagnostics
 		c.constantScopes = entry.constantScopes
 		switch n := entry.node.(type) {
 		case *ast.IncludeExpressionNode:
@@ -316,8 +346,9 @@ func (c *Checker) checkTypeDefinitionForMacros(typedefCheck *typeDefinitionCheck
 			c.checkSuperclassForMacro(n)
 		}
 	}
-	c.Filename = oldFilename
-	c.constantScopes = oldConstantScopes
+	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
+	c.constantScopes = prevConstantScopes
 
 	typedefCheck.state = CHECKED_MACRO_TYPEDEF
 	return true
@@ -355,13 +386,15 @@ func (c *Checker) checkTypeDefinition(typedefCheck *typeDefinitionCheck, locatio
 
 	typedefCheck.state = CHECKING_TYPEDEF
 
-	oldFilename := c.Filename
-	oldConstantScopes := c.constantScopes
+	prevFilename := c.Filename
+	prevDiagnostics := c.currentDiagnostics
+	prevConstantScopes := c.constantScopes
 
 	c.removeTemporaryParents(typedefCheck.typ)
 
 	for _, entry := range typedefCheck.entries {
 		c.Filename = entry.filename
+		c.currentDiagnostics = entry.diagnostics
 		c.constantScopes = entry.constantScopes
 		switch n := entry.node.(type) {
 		case *ast.TypeDefinitionNode:
@@ -388,8 +421,9 @@ func (c *Checker) checkTypeDefinition(typedefCheck *typeDefinitionCheck, locatio
 			c.checkExtendWhere(n)
 		}
 	}
-	c.Filename = oldFilename
-	c.constantScopes = oldConstantScopes
+	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
+	c.constantScopes = prevConstantScopes
 
 	typedefCheck.state = CHECKED_TYPEDEF
 	return true
@@ -526,6 +560,10 @@ func (c *Checker) includeMixin(node ast.ComplexConstantNode, isNative bool) {
 		return
 	}
 
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput("include %s, %s", types.Inspect(target), types.Inspect(constantNamespace))
+	}
+
 	if c.shouldCompile() && !isNative {
 		c.compiler.CompileInclude(target, mixin, position.DefaultLocation)
 	}
@@ -604,6 +642,10 @@ func (c *Checker) checkInterfaceTypeParameters(node *ast.InterfaceDeclarationNod
 	}
 	iface.Checked = true
 
+	if c.LSPData != nil {
+		c.LSPData.HashInput.Add(iface.InspectSignature())
+	}
+
 	c.popConstScope(node.Span().EndPos)
 }
 
@@ -625,6 +667,10 @@ func (c *Checker) checkMixinTypeParameters(node *ast.MixinDeclarationNode) {
 		mixin.SetTypeParameters(typeParams)
 	}
 	mixin.Checked = true
+
+	if c.LSPData != nil {
+		c.LSPData.HashInput.Add(mixin.InspectSignature())
+	}
 
 	c.popConstScope(node.Span().EndPos)
 }
@@ -665,7 +711,7 @@ func (c *Checker) checkNamespaceTypeParameters(
 				typeParams = append(typeParams, t)
 				typeParamNode.SetType(t)
 				namespace.DefineSubtype(t.Name, t)
-				namespace.DefineConstant("", t.Name, types.NoValue{}, nil)
+				namespace.DefineConstant("", t.Name, types.NoValue{}, "")
 				c.finishCheckingTypeParameterNode(t, varNode)
 			}
 
@@ -866,6 +912,10 @@ superclassSwitch:
 			location,
 		)
 	}
+	if c.LSPData != nil {
+		c.LSPData.HashInput.Add(class.InspectSignature())
+	}
+
 	class.Checked = true
 	if c.shouldCompile() && !isNative {
 		c.compiler.CompileClassInheritance(class, position.DefaultLocation)
@@ -1038,15 +1088,19 @@ func (c *Checker) checkTypeParameterNode(node *ast.VariantTypeParameterNode, nam
 		}
 	}
 
-	return types.NewTypeParameter(
+	typeParam := types.NewTypeParameter(
 		symbol.ToSymbol(node.Name),
 		namespace,
 		lowerType,
 		upperType,
 		def,
 		variance,
-		node.Location(),
+		node.Location().FilePath,
 	)
+	if c.LSPData != nil {
+		c.LSPData.AddDeclaration(typeParam.FullName(), "", node.Location())
+	}
+	return typeParam
 }
 
 func (c *Checker) initTypeParameterNode(node *ast.VariantTypeParameterNode, namespace types.Namespace) *types.TypeParameter {
@@ -1060,15 +1114,20 @@ func (c *Checker) initTypeParameterNode(node *ast.VariantTypeParameterNode, name
 		variance = types.CONTRAVARIANT
 	}
 
-	return types.NewTypeParameter(
+	typeParam := types.NewTypeParameter(
 		symbol.ToSymbol(node.Name),
 		namespace,
 		nil,
 		nil,
 		nil,
 		variance,
-		node.Location(),
+		node.Location().FilePath,
 	)
+	if c.LSPData != nil {
+		c.LSPData.AddDeclaration(typeParam.FullName(), "", node.Location())
+	}
+
+	return typeParam
 }
 
 func (c *Checker) finishCheckingTypeParameterNode(typ *types.TypeParameter, node *ast.VariantTypeParameterNode) {

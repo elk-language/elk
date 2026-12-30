@@ -67,6 +67,7 @@ func (*PrivateConstantNode) expressionNode()               {}
 func (*AsExpressionNode) expressionNode()                  {}
 func (*SelfLiteralNode) expressionNode()                   {}
 func (*DoExpressionNode) expressionNode()                  {}
+func (*MacroArgumentNode) expressionNode()                 {}
 func (*MacroBoundaryNode) expressionNode()                 {}
 func (*QuoteExpressionNode) expressionNode()               {}
 func (*UnquoteNode) expressionNode()                       {}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -21,12 +22,18 @@ type ExtendWhereBlockExpressionNode struct {
 	Where []TypeParameterNode
 }
 
-func (n *ExtendWhereBlockExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &ExtendWhereBlockExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Body:          SpliceSlice(n.Body, loc, args, unquote),
-		Where:         SpliceSlice(n.Where, loc, args, unquote),
-	}
+func (n *ExtendWhereBlockExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &ExtendWhereBlockExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Body:          SpliceSlice(n.Body, loc, args, newFlags),
+				Where:         SpliceSlice(n.Where, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *ExtendWhereBlockExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

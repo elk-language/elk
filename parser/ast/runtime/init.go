@@ -53,6 +53,7 @@ func InitGlobalEnvironment() {
 	initConstructorCallNode()
 	initContinueExpressionNode()
 	initDoExpressionNode()
+	initMacroArgumentNode()
 	initMacroBoundaryNode()
 	initUnhygienicNode()
 	initQuoteExpressionNode()

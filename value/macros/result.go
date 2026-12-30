@@ -154,6 +154,7 @@ Example:
 		"wrap!",
 		[]*types.Parameter{
 			types.NewParameter(
+				"",
 				symbol.ToSymbol("expr"),
 				exprNode,
 				types.NormalParameterKind,

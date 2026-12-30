@@ -28,8 +28,8 @@ func RuntimeInit() {
 
 func typecheckerInit(checker types.Checker) {
 	env := checker.Env()
-	testModule := env.Std().DefineModule("", symbol.C_Test, env, nil)
-	assertionsMixin := testModule.DefineMixin("", false, symbol.ToSymbol("Assertions"), env, nil)
+	testModule := env.Std().DefineModule("", symbol.C_Test, env, "")
+	assertionsMixin := testModule.DefineMixin("", false, symbol.ToSymbol("Assertions"), env, "")
 	expressionNodeMixin := env.ExpressionNode()
 
 	n := assertionsMixin.Singleton()
@@ -40,6 +40,7 @@ func typecheckerInit(checker types.Checker) {
 		"assert!",
 		[]*types.Parameter{
 			types.NewParameter(
+				"",
 				symbol.ToSymbol("expression"),
 				expressionNodeMixin,
 				types.NormalParameterKind,

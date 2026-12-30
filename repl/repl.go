@@ -103,7 +103,7 @@ func (e *evaluator) evaluate(input string) {
 		}
 	}
 
-	programNode, _ := e.ElkTypechecker.ASTCache.Get(sourceName)
+	programNode := e.ElkTypechecker.ASTCache.GetAST(sourceName)
 	using := e.ElkTypechecker.ExtractTopLevelUsing(programNode)
 	e.Prepend = e.UsingToPrepend(using)
 
@@ -206,9 +206,10 @@ func (e *evaluator) parse(input string) {
 	default:
 	}
 
-	ast, dl := parser.Parse(sourceName, input)
+	node := parser.Parse(sourceName, input)
+	dl := node.Diagnostics.DiagnosticList
 
-	fmt.Printf("%s\n", lexer.Colorize(ast.Inspect()))
+	fmt.Printf("%s\n", lexer.Colorize(node.Inspect()))
 	// pp.Println(ast) // print Go structures
 
 	if dl != nil {
@@ -401,7 +402,7 @@ func (e *evaluator) typecheck(input string) {
 	using, _ := e.ElkTypechecker.ExtractTopLevelUsingFromFile(sourceName)
 	e.Prepend = e.UsingToPrepend(using)
 
-	for _, ast := range e.ElkTypechecker.ASTCache.Map {
+	for _, ast := range e.ElkTypechecker.ASTCache.AllASTs() {
 		if ast.IsBuiltin {
 			continue
 		}
@@ -465,12 +466,12 @@ func (e *evaluator) expand(input string) {
 		}
 	}
 
-	ast, ok := e.ElkTypechecker.ASTCache.GetUnsafe(sourceName)
-	if !ok {
+	node := e.ElkTypechecker.ASTCache.GetAST(sourceName)
+	if node == nil {
 		panic(fmt.Sprintf("cannot get AST of %s in REPL", sourceName))
 	}
 
-	fmt.Println(lexer.Colorize(ast.String()))
+	fmt.Println(lexer.Colorize(node.String()))
 }
 
 // lexes the input and prints it to the output
@@ -592,7 +593,7 @@ func (e *evaluator) setExecutor(opts *Options) {
 
 	e.ElkTypechecker = checker.New()
 	e.ElkTypechecker.SetREPL(true)
-	e.ElkTypechecker.SetLSP(true)
+	e.ElkTypechecker.SetHasLSPData(true)
 	e.vm = vm.New()
 	e.ElkTypechecker.DefineLocal(underscoreDocComment, "_", types.Nil{}, true, true, nil)
 

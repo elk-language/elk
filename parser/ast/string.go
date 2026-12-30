@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -19,6 +20,7 @@ type StringLiteralContentNode interface {
 }
 
 func (*InvalidNode) stringLiteralContentNode()                     {}
+func (*MacroArgumentNode) stringLiteralContentNode()               {}
 func (*StringInspectInterpolationNode) stringLiteralContentNode()  {}
 func (*StringInterpolationNode) stringLiteralContentNode()         {}
 func (*StringLiteralContentSectionNode) stringLiteralContentNode() {}
@@ -33,6 +35,7 @@ type StringLiteralNode interface {
 }
 
 func (*InvalidNode) stringLiteralNode()                   {}
+func (*MacroArgumentNode) stringLiteralNode()             {}
 func (*DoubleQuotedStringLiteralNode) stringLiteralNode() {}
 func (*RawStringLiteralNode) stringLiteralNode()          {}
 func (*InterpolatedStringLiteralNode) stringLiteralNode() {}
@@ -48,6 +51,7 @@ type SimpleStringLiteralNode interface {
 }
 
 func (*InvalidNode) simpleStringLiteralNode()                   {}
+func (*MacroArgumentNode) simpleStringLiteralNode()             {}
 func (*DoubleQuotedStringLiteralNode) simpleStringLiteralNode() {}
 func (*RawStringLiteralNode) simpleStringLiteralNode()          {}
 
@@ -57,11 +61,17 @@ type RawStringLiteralNode struct {
 	Value string // value of the string literal
 }
 
-func (n *RawStringLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &RawStringLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *RawStringLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &RawStringLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *RawStringLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -148,11 +158,17 @@ type StringLiteralContentSectionNode struct {
 	Value string
 }
 
-func (n *StringLiteralContentSectionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &StringLiteralContentSectionNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Value:    n.Value,
-	}
+func (n *StringLiteralContentSectionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &StringLiteralContentSectionNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Value:    n.Value,
+			}
+		},
+	)
 }
 
 func (n *StringLiteralContentSectionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -239,11 +255,17 @@ type StringInspectInterpolationNode struct {
 	Expression ExpressionNode
 }
 
-func (n *StringInspectInterpolationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &StringInspectInterpolationNode{
-		NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Expression: n.Expression.splice(loc, args, unquote).(ExpressionNode),
-	}
+func (n *StringInspectInterpolationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &StringInspectInterpolationNode{
+				NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Expression: n.Expression.splice(loc, args, newFlags).(ExpressionNode),
+			}
+		},
+	)
 }
 
 func (n *StringInspectInterpolationNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -352,11 +374,17 @@ type StringInterpolationNode struct {
 	Expression ExpressionNode
 }
 
-func (n *StringInterpolationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &StringInterpolationNode{
-		NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Expression: n.Expression.splice(loc, args, unquote).(ExpressionNode),
-	}
+func (n *StringInterpolationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &StringInterpolationNode{
+				NodeBase:   NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Expression: n.Expression.splice(loc, args, newFlags).(ExpressionNode),
+			}
+		},
+	)
 }
 
 func (n *StringInterpolationNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -465,11 +493,17 @@ type InterpolatedStringLiteralNode struct {
 	Content []StringLiteralContentNode
 }
 
-func (n *InterpolatedStringLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &InterpolatedStringLiteralNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Content:  SpliceSlice(n.Content, loc, args, unquote),
-	}
+func (n *InterpolatedStringLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &InterpolatedStringLiteralNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Content:  SpliceSlice(n.Content, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *InterpolatedStringLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -615,11 +649,17 @@ type DoubleQuotedStringLiteralNode struct {
 	Value string
 }
 
-func (n *DoubleQuotedStringLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &DoubleQuotedStringLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *DoubleQuotedStringLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &DoubleQuotedStringLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *DoubleQuotedStringLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {

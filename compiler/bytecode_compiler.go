@@ -552,6 +552,8 @@ func identifierToName(node ast.IdentifierNode) string {
 		return node.Value
 	case *ast.PublicIdentifierNode:
 		return node.Value
+	case *ast.MacroArgumentNode:
+		return identifierToName(node.Expression.(ast.IdentifierNode))
 	default:
 		return ""
 	}
@@ -1478,6 +1480,8 @@ func (c *BytecodeCompiler) compileNode(node ast.Node, valueIsIgnored bool) expre
 		c.compileDoExpressionNode(node)
 	case *ast.MacroBoundaryNode:
 		c.compileMacroBoundaryNode(node)
+	case *ast.MacroArgumentNode:
+		c.compileNode(node.Expression, valueIsIgnored)
 	case *ast.UnhygienicNode:
 		c.compileUnhygienicExpressionNode(node, valueIsIgnored)
 	case *ast.IfExpressionNode:
@@ -1892,17 +1896,7 @@ func (c *BytecodeCompiler) compileDo(body func(), catches []*ast.CatchNode, fina
 
 		if catchNode.StackTraceVar != nil {
 			c.emit(location.EndPos.Line, bytecode.DUP_SECOND)
-
-			var stackTraceVarName string
-			switch s := catchNode.StackTraceVar.(type) {
-			case *ast.PublicIdentifierNode:
-				stackTraceVarName = s.Value
-			case *ast.PrivateIdentifierNode:
-				stackTraceVarName = s.Value
-			default:
-				panic(fmt.Sprintf("invalid stack trace variable name in catch: %T", catchNode.StackTraceVar))
-			}
-
+			stackTraceVarName := identifierToName(catchNode.StackTraceVar)
 			stackTraceVar := c.defineLocal(stackTraceVarName, location)
 			if stackTraceVar != nil {
 				c.emitSetLocalPop(location.StartPos.Line, stackTraceVar.index)
@@ -2500,6 +2494,8 @@ func (c *BytecodeCompiler) compileForInAsNumericFor(
 ) bool {
 	var paramExpr ast.ExpressionNode
 	var paramName string
+
+paramSwitch:
 	switch p := param.(type) {
 	case *ast.PublicIdentifierNode:
 		paramExpr = p
@@ -2507,6 +2503,9 @@ func (c *BytecodeCompiler) compileForInAsNumericFor(
 	case *ast.PrivateIdentifierNode:
 		paramExpr = p
 		paramName = p.Value
+	case *ast.MacroArgumentNode:
+		param = p.Expression.(ast.PatternNode)
+		goto paramSwitch
 	default:
 		return false
 	}
@@ -2859,7 +2858,11 @@ func (c *BytecodeCompiler) compileForIn(
 		loopBodyOffset = c.emitJump(location.StartPos.Line, bytecode.FOR_IN)
 	}
 
+paramSwitch:
 	switch p := param.(type) {
+	case *ast.MacroArgumentNode:
+		param = p.Expression.(ast.PatternNode)
+		goto paramSwitch
 	case *ast.PrivateIdentifierNode:
 		paramVar := c.defineLocal(p.Value, param.Location())
 		c.emitSetLocalPop(param.Location().StartPos.Line, paramVar.index)
@@ -3084,7 +3087,13 @@ func (c *BytecodeCompiler) compileSubscriptSet(typ types.Type, location *positio
 }
 
 func (c *BytecodeCompiler) compilePostfixExpressionNode(node *ast.PostfixExpressionNode, valueIsIgnored bool) expressionResult {
-	switch n := node.Expression.(type) {
+	expression := node.Expression
+
+exprSwitch:
+	switch n := expression.(type) {
+	case *ast.MacroArgumentNode:
+		expression = n.Expression
+		goto exprSwitch
 	case *ast.PublicIdentifierNode:
 		// get variable value
 		c.compileLocalVariableAccess(n.Value, n.Location())
@@ -3245,7 +3254,10 @@ func (c *BytecodeCompiler) subscriptAssignment(node *ast.AssignmentExpressionNod
 }
 
 func (c *BytecodeCompiler) compileAssignmentExpressionNode(node *ast.AssignmentExpressionNode, valueIsIgnored bool) expressionResult {
-	switch n := node.Left.(type) {
+	left := node.Left
+
+leftSwitch:
+	switch n := left.(type) {
 	case *ast.PublicIdentifierNode:
 		return c.localVariableAssignment(n.Value, node.Op, node.Right, node.Location(), valueIsIgnored)
 	case *ast.PrivateIdentifierNode:
@@ -3256,6 +3268,9 @@ func (c *BytecodeCompiler) compileAssignmentExpressionNode(node *ast.AssignmentE
 		return c.instanceVariableAssignment(node, n, valueIsIgnored)
 	case *ast.AttributeAccessNode:
 		c.attributeAssignment(node, n)
+	case *ast.MacroArgumentNode:
+		left = n.Expression
+		goto leftSwitch
 	default:
 		c.addFailure(
 			fmt.Sprintf("cannot assign to: %T", node.Left),
@@ -4006,6 +4021,8 @@ func (c *BytecodeCompiler) pattern(pattern ast.PatternNode, valType types.Type) 
 	case *ast.MacroBoundaryNode:
 		stmt := pat.Body[0].(*ast.PatternStatementNode)
 		c.pattern(stmt.Pattern, valType)
+	case *ast.MacroArgumentNode:
+		c.pattern(pat.Expression.(ast.PatternNode), valType)
 	case *ast.UnhygienicNode:
 		c.compileUnhygienicPatternNode(pat, valType)
 	default:
@@ -4140,15 +4157,7 @@ func (c *BytecodeCompiler) mustPattern(node *ast.MustPatternNode) {
 
 func (c *BytecodeCompiler) asPattern(node *ast.AsPatternNode, valType types.Type) {
 	location := node.Location()
-	var varName string
-	switch n := node.Name.(type) {
-	case *ast.PrivateIdentifierNode:
-		varName = n.Value
-	case *ast.PublicIdentifierNode:
-		varName = n.Value
-	default:
-		panic(fmt.Sprintf("invalid as pattern name: %#v", node.Name))
-	}
+	varName := identifierToName(node.Name)
 
 	switch c.mode {
 	case valuePatternDeclarationBytecodeCompilerMode:
@@ -4204,7 +4213,12 @@ func (c *BytecodeCompiler) objectPattern(objectTypeNode ast.ComplexConstantNode,
 
 	for _, attr := range attributes {
 		location := attr.Location()
+
+	attrSwitch:
 		switch e := attr.(type) {
+		case *ast.MacroArgumentNode:
+			attr = e.Expression.(ast.PatternNode)
+			goto attrSwitch
 		case *ast.SymbolKeyValuePatternNode:
 			c.emit(location.StartPos.Line, bytecode.DUP)
 			c.compileCallMethod(
@@ -4279,7 +4293,12 @@ func (c *BytecodeCompiler) mapOrRecordPattern(typ types.Type, location *position
 
 	for _, element := range elements {
 		location := element.Location()
+
+	elementSwitch:
 		switch e := element.(type) {
+		case *ast.MacroArgumentNode:
+			element = e.Expression.(ast.PatternNode)
+			goto elementSwitch
 		case *ast.SymbolKeyValuePatternNode:
 			c.emit(location.StartPos.Line, bytecode.DUP)
 			c.emitValue(value.ToSymbol(identifierToName(e.Key)).ToValue(), location)
@@ -4419,16 +4438,8 @@ func (c *BytecodeCompiler) listOrTuplePattern(typ types.Type, location *position
 					element.Location(),
 				)
 			}
+			restVariableName = identifierToName(e.Identifier)
 			elementBeforeRestCount = i
-			switch ident := e.Identifier.(type) {
-			case *ast.PrivateIdentifierNode:
-				restVariableName = ident.Value
-			case *ast.PublicIdentifierNode:
-				restVariableName = ident.Value
-			case nil:
-			default:
-				return
-			}
 		}
 	}
 	elementAfterRestCount := len(elements) - 1 - elementBeforeRestCount
@@ -4722,6 +4733,8 @@ func (c *BytecodeCompiler) compileSelectExpressionNode(node *ast.SelectExpressio
 
 func (c *BytecodeCompiler) compileSelectChannel(node ast.ExpressionNode, vmCase *vm.SelectCase) {
 	switch node := node.(type) {
+	case *ast.MacroArgumentNode:
+		c.compileSelectChannel(node.Expression, vmCase)
 	case *ast.UnaryExpressionNode:
 		if node.Op.Type != token.LBITSHIFT {
 			panic(fmt.Sprintf("invalid unary op in select case: %s", node.Op.String()))
@@ -4769,6 +4782,8 @@ func (c *BytecodeCompiler) compileSelectChannel(node ast.ExpressionNode, vmCase 
 
 func (c *BytecodeCompiler) compileSelectCaseExpression(node ast.ExpressionNode) {
 	switch node := node.(type) {
+	case *ast.MacroArgumentNode:
+		c.compileSelectCaseExpression(node.Expression)
 	case *ast.UnaryExpressionNode, *ast.BinaryExpressionNode:
 		c.emit(node.Location().StartPos.Line, bytecode.POP)
 	case *ast.AssignmentExpressionNode:
@@ -6019,7 +6034,11 @@ func (c *BytecodeCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNod
 		dynamicElementNodes = node.Elements[firstDynamicIndex:]
 	dynamicElementsLoop:
 		for i, elementNode := range dynamicElementNodes {
+		dynamicElementSwitch:
 			switch element := elementNode.(type) {
+			case *ast.MacroArgumentNode:
+				elementNode = element.Expression
+				goto dynamicElementSwitch
 			case *ast.ModifierNode, *ast.ModifierForInNode, *ast.ModifierIfElseNode:
 				if node.Capacity != nil {
 					c.addFailure(
@@ -6052,7 +6071,11 @@ func (c *BytecodeCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNod
 	if firstModifierElementIndex != -1 {
 		modifierElementNodes := dynamicElementNodes[firstModifierElementIndex:]
 		for _, elementNode := range modifierElementNodes {
+		modifierElementSwitch:
 			switch e := elementNode.(type) {
+			case *ast.MacroArgumentNode:
+				elementNode = e.Expression
+				goto modifierElementSwitch
 			case *ast.KeyValueExpressionNode:
 				c.compileNodeWithResult(e.Key)
 				c.compileNodeWithResult(e.Value)
@@ -6076,7 +6099,12 @@ func (c *BytecodeCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNod
 					jumpOp,
 					e.Right,
 					func() {
-						switch then := e.Left.(type) {
+						left := e.Left
+					leftSwitch:
+						switch then := left.(type) {
+						case *ast.MacroArgumentNode:
+							left = then.Expression
+							goto leftSwitch
 						case *ast.KeyValueExpressionNode:
 							c.compileNodeWithResult(then.Key)
 							c.compileNodeWithResult(then.Value)
@@ -6098,7 +6126,12 @@ func (c *BytecodeCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNod
 					bytecode.JUMP_UNLESS,
 					e.Condition,
 					func() {
-						switch then := e.ThenExpression.(type) {
+						thenExpression := e.ThenExpression
+					thenSwitch:
+						switch then := thenExpression.(type) {
+						case *ast.MacroArgumentNode:
+							thenExpression = then.Expression
+							goto thenSwitch
 						case *ast.KeyValueExpressionNode:
 							c.compileNodeWithResult(then.Key)
 							c.compileNodeWithResult(then.Value)
@@ -6112,7 +6145,12 @@ func (c *BytecodeCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNod
 						}
 					},
 					func() {
-						switch els := e.ElseExpression.(type) {
+						elseExpression := e.ElseExpression
+					elseSwitch:
+						switch els := elseExpression.(type) {
+						case *ast.MacroArgumentNode:
+							elseExpression = els.Expression
+							goto elseSwitch
 						case *ast.KeyValueExpressionNode:
 							c.compileNodeWithResult(els.Key)
 							c.compileNodeWithResult(els.Value)
@@ -6134,7 +6172,12 @@ func (c *BytecodeCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNod
 					e.Pattern,
 					e.InExpression,
 					func() {
-						switch then := e.ThenExpression.(type) {
+						thenExpression := e.ThenExpression
+					thenSwitch:
+						switch then := thenExpression.(type) {
+						case *ast.MacroArgumentNode:
+							thenExpression = then.Expression
+							goto thenSwitch
 						case *ast.KeyValueExpressionNode:
 							c.compileNodeWithResult(then.Key)
 							c.compileNodeWithResult(then.Value)
@@ -6568,7 +6611,11 @@ func (c *BytecodeCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLite
 		dynamicElementNodes = node.Elements[firstDynamicIndex:]
 	dynamicElementsLoop:
 		for i, elementNode := range dynamicElementNodes {
+		dynamicElementSwitch:
 			switch element := elementNode.(type) {
+			case *ast.MacroArgumentNode:
+				elementNode = element.Expression
+				goto dynamicElementSwitch
 			case *ast.ModifierNode, *ast.ModifierForInNode, *ast.ModifierIfElseNode:
 				c.emitNewHashRecord(i, location)
 				firstModifierElementIndex = i
@@ -6594,7 +6641,11 @@ func (c *BytecodeCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLite
 	if firstModifierElementIndex != -1 {
 		modifierElementNodes := dynamicElementNodes[firstModifierElementIndex:]
 		for _, elementNode := range modifierElementNodes {
+		modifierElementSwitch:
 			switch e := elementNode.(type) {
+			case *ast.MacroArgumentNode:
+				elementNode = e.Expression
+				goto modifierElementSwitch
 			case *ast.KeyValueExpressionNode:
 				c.compileNodeWithResult(e.Key)
 				c.compileNodeWithResult(e.Value)
@@ -6618,7 +6669,12 @@ func (c *BytecodeCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLite
 					jumpOp,
 					e.Right,
 					func() {
-						switch then := e.Left.(type) {
+						left := e.Left
+					leftSwitch:
+						switch then := left.(type) {
+						case *ast.MacroArgumentNode:
+							left = then.Expression
+							goto leftSwitch
 						case *ast.KeyValueExpressionNode:
 							c.compileNodeWithResult(then.Key)
 							c.compileNodeWithResult(then.Value)
@@ -6640,7 +6696,12 @@ func (c *BytecodeCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLite
 					bytecode.JUMP_UNLESS,
 					e.Condition,
 					func() {
-						switch then := e.ThenExpression.(type) {
+						thenExpression := e.ThenExpression
+					thenSwitch:
+						switch then := thenExpression.(type) {
+						case *ast.MacroArgumentNode:
+							thenExpression = then.Expression
+							goto thenSwitch
 						case *ast.KeyValueExpressionNode:
 							c.compileNodeWithResult(then.Key)
 							c.compileNodeWithResult(then.Value)
@@ -6654,7 +6715,12 @@ func (c *BytecodeCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLite
 						}
 					},
 					func() {
-						switch els := e.ElseExpression.(type) {
+						elseExpression := e.ElseExpression
+					elseSwitch:
+						switch els := elseExpression.(type) {
+						case *ast.MacroArgumentNode:
+							elseExpression = els.Expression
+							goto elseSwitch
 						case *ast.KeyValueExpressionNode:
 							c.compileNodeWithResult(els.Key)
 							c.compileNodeWithResult(els.Value)
@@ -6676,7 +6742,12 @@ func (c *BytecodeCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLite
 					e.Pattern,
 					e.InExpression,
 					func() {
-						switch then := e.ThenExpression.(type) {
+						thenExpression := e.ThenExpression
+					thenSwitch:
+						switch then := thenExpression.(type) {
+						case *ast.MacroArgumentNode:
+							thenExpression = then.Expression
+							goto thenSwitch
 						case *ast.KeyValueExpressionNode:
 							c.compileNodeWithResult(then.Key)
 							c.compileNodeWithResult(then.Value)
@@ -7454,7 +7525,11 @@ func (c *BytecodeCompiler) compileInterpolatedRegexLiteralNode(node *ast.Interpo
 	}
 
 	for _, elementNode := range node.Content {
+	elementSwitch:
 		switch element := elementNode.(type) {
+		case *ast.MacroArgumentNode:
+			elementNode = element.Expression.(ast.RegexLiteralContentNode)
+			goto elementSwitch
 		case *ast.RegexLiteralContentSectionNode:
 			c.emitValue(value.Ref(value.String(element.Value)), element.Location())
 		case *ast.RegexInterpolationNode:
@@ -7470,7 +7545,11 @@ func (c *BytecodeCompiler) compileInterpolatedStringLiteralNode(node *ast.Interp
 	}
 
 	for _, elementNode := range node.Content {
+	elementSwitch:
 		switch element := elementNode.(type) {
+		case *ast.MacroArgumentNode:
+			elementNode = element.Expression.(ast.StringLiteralContentNode)
+			goto elementSwitch
 		case *ast.StringLiteralContentSectionNode:
 			c.emitValue(value.Ref(value.String(element.Value)), element.Location())
 		case *ast.StringInterpolationNode:
@@ -7497,7 +7576,11 @@ func (c *BytecodeCompiler) compileInterpolatedSymbolLiteralNode(node *ast.Interp
 	}
 
 	for _, elementNode := range node.Content.Content {
+	elementSwitch:
 		switch element := elementNode.(type) {
+		case *ast.MacroArgumentNode:
+			elementNode = element.Expression.(ast.StringLiteralContentNode)
+			goto elementSwitch
 		case *ast.StringLiteralContentSectionNode:
 			c.emitValue(value.Ref(value.String(element.Value)), element.Location())
 		case *ast.StringInterpolationNode:
@@ -8374,7 +8457,12 @@ func (c *BytecodeCompiler) compileBoxOfLocal(name string, typ types.Type, loc *p
 }
 
 func (c *BytecodeCompiler) compileBoxOfExpressionNode(node *ast.BoxOfExpressionNode) {
-	switch n := node.Expression.(type) {
+	expression := node.Expression
+exprSwitch:
+	switch n := expression.(type) {
+	case *ast.MacroArgumentNode:
+		expression = n.Expression
+		goto exprSwitch
 	case *ast.PublicIdentifierNode:
 		c.compileBoxOfLocal(n.Value, c.typeOf(node), node.Location())
 	case *ast.PrivateIdentifierNode:

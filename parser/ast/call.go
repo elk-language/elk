@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/token"
@@ -19,13 +20,19 @@ type NewExpressionNode struct {
 	NamedArguments      []NamedArgumentNode
 }
 
-func (n *NewExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &NewExpressionNode{
-		Method:              n.Method,
-		TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, unquote),
-		NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, unquote),
-	}
+func (n *NewExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &NewExpressionNode{
+				Method:              n.Method,
+				TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, newFlags),
+				NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *NewExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -250,14 +257,20 @@ type GenericConstructorCallNode struct {
 	NamedArguments      []NamedArgumentNode
 }
 
-func (n *GenericConstructorCallNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &GenericConstructorCallNode{
-		TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		ClassNode:           n.ClassNode.splice(loc, args, unquote).(ComplexConstantNode),
-		TypeArguments:       SpliceSlice(n.TypeArguments, loc, args, unquote),
-		PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, unquote),
-		NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, unquote),
-	}
+func (n *GenericConstructorCallNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &GenericConstructorCallNode{
+				TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				ClassNode:           n.ClassNode.splice(loc, args, newFlags).(ComplexConstantNode),
+				TypeArguments:       SpliceSlice(n.TypeArguments, loc, args, newFlags),
+				PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, newFlags),
+				NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *GenericConstructorCallNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -557,14 +570,20 @@ type ConstructorCallNode struct {
 	NamedArguments      []NamedArgumentNode
 }
 
-func (n *ConstructorCallNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &ConstructorCallNode{
-		Method:              n.Method,
-		TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		ClassNode:           n.ClassNode.splice(loc, args, unquote).(ComplexConstantNode),
-		PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, unquote),
-		NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, unquote),
-	}
+func (n *ConstructorCallNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &ConstructorCallNode{
+				Method:              n.Method,
+				TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				ClassNode:           n.ClassNode.splice(loc, args, newFlags).(ComplexConstantNode),
+				PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, newFlags),
+				NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *ConstructorCallNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -807,12 +826,18 @@ type AttributeAccessNode struct {
 	AttributeName IdentifierNode
 }
 
-func (n *AttributeAccessNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &AttributeAccessNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Receiver:      n.Receiver.splice(loc, args, unquote).(ExpressionNode),
-		AttributeName: n.AttributeName.splice(loc, args, unquote).(IdentifierNode),
-	}
+func (n *AttributeAccessNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &AttributeAccessNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Receiver:      n.Receiver.splice(loc, args, newFlags).(ExpressionNode),
+				AttributeName: n.AttributeName.splice(loc, args, newFlags).(IdentifierNode),
+			}
+		},
+	)
 }
 
 func (n *AttributeAccessNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -946,15 +971,21 @@ type SubscriptExpressionNode struct {
 	static   static
 }
 
-func (n *SubscriptExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	receiver := n.Receiver.splice(loc, args, unquote).(ExpressionNode)
-	key := n.Key.splice(loc, args, unquote).(ExpressionNode)
+func (n *SubscriptExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			receiver := n.Receiver.splice(loc, args, newFlags).(ExpressionNode)
+			key := n.Key.splice(loc, args, newFlags).(ExpressionNode)
 
-	return &SubscriptExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Receiver:      receiver,
-		Key:           key,
-	}
+			return &SubscriptExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Receiver:      receiver,
+				Key:           key,
+			}
+		},
+	)
 }
 
 func (n *SubscriptExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -1096,15 +1127,21 @@ type NilSafeSubscriptExpressionNode struct {
 	static   static
 }
 
-func (n *NilSafeSubscriptExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	receiver := n.Receiver.splice(loc, args, unquote).(ExpressionNode)
-	key := n.Key.splice(loc, args, unquote).(ExpressionNode)
+func (n *NilSafeSubscriptExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			receiver := n.Receiver.splice(loc, args, newFlags).(ExpressionNode)
+			key := n.Key.splice(loc, args, newFlags).(ExpressionNode)
 
-	return &NilSafeSubscriptExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Receiver:      receiver,
-		Key:           key,
-	}
+			return &NilSafeSubscriptExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Receiver:      receiver,
+				Key:           key,
+			}
+		},
+	)
 }
 
 func (n *NilSafeSubscriptExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -1247,14 +1284,20 @@ type CallNode struct {
 	NamedArguments      []NamedArgumentNode
 }
 
-func (n *CallNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &CallNode{
-		TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Receiver:            n.Receiver.splice(loc, args, unquote).(ExpressionNode),
-		NilSafe:             n.NilSafe,
-		PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, unquote),
-		NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, unquote),
-	}
+func (n *CallNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &CallNode{
+				TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Receiver:            n.Receiver.splice(loc, args, newFlags).(ExpressionNode),
+				NilSafe:             n.NilSafe,
+				PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, newFlags),
+				NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *CallNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -1529,17 +1572,23 @@ type GenericMethodCallNode struct {
 	TailCall            bool
 }
 
-func (n *GenericMethodCallNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &GenericMethodCallNode{
-		TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Receiver:            n.Receiver.splice(loc, args, unquote).(ExpressionNode),
-		Op:                  n.Op.Splice(loc, unquote),
-		MethodName:          n.MethodName.splice(loc, args, unquote).(IdentifierNode),
-		TypeArguments:       SpliceSlice(n.TypeArguments, loc, args, unquote),
-		PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, unquote),
-		NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, unquote),
-		TailCall:            n.TailCall,
-	}
+func (n *GenericMethodCallNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &GenericMethodCallNode{
+				TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Receiver:            n.Receiver.splice(loc, args, newFlags).(ExpressionNode),
+				Op:                  n.Op.Splice(loc, newFlags),
+				MethodName:          n.MethodName.splice(loc, args, newFlags).(IdentifierNode),
+				TypeArguments:       SpliceSlice(n.TypeArguments, loc, args, newFlags),
+				PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, newFlags),
+				NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, newFlags),
+				TailCall:            n.TailCall,
+			}
+		},
+	)
 }
 
 func (n *GenericMethodCallNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -1876,16 +1925,22 @@ type MethodCallNode struct {
 	TailCall            bool
 }
 
-func (n *MethodCallNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &MethodCallNode{
-		TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Receiver:            n.Receiver.splice(loc, args, unquote).(ExpressionNode),
-		Op:                  n.Op.Splice(loc, unquote),
-		MethodName:          n.MethodName.splice(loc, args, unquote).(IdentifierNode),
-		PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, unquote),
-		NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, unquote),
-		TailCall:            n.TailCall,
-	}
+func (n *MethodCallNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &MethodCallNode{
+				TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Receiver:            n.Receiver.splice(loc, args, newFlags).(ExpressionNode),
+				Op:                  n.Op.Splice(loc, newFlags),
+				MethodName:          n.MethodName.splice(loc, args, newFlags).(IdentifierNode),
+				PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, newFlags),
+				NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, newFlags),
+				TailCall:            n.TailCall,
+			}
+		},
+	)
 }
 
 func (n *MethodCallNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -2159,14 +2214,20 @@ type ReceiverlessMethodCallNode struct {
 	TailCall            bool
 }
 
-func (n *ReceiverlessMethodCallNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &ReceiverlessMethodCallNode{
-		TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		MethodName:          n.MethodName.splice(loc, args, unquote).(IdentifierNode),
-		PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, unquote),
-		NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, unquote),
-		TailCall:            n.TailCall,
-	}
+func (n *ReceiverlessMethodCallNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &ReceiverlessMethodCallNode{
+				TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				MethodName:          n.MethodName.splice(loc, args, newFlags).(IdentifierNode),
+				PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, newFlags),
+				NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, newFlags),
+				TailCall:            n.TailCall,
+			}
+		},
+	)
 }
 
 func (n *ReceiverlessMethodCallNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -2404,15 +2465,21 @@ type GenericReceiverlessMethodCallNode struct {
 	TailCall            bool
 }
 
-func (n *GenericReceiverlessMethodCallNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &GenericReceiverlessMethodCallNode{
-		TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		MethodName:          n.MethodName.splice(loc, args, unquote).(IdentifierNode),
-		TypeArguments:       SpliceSlice(n.TypeArguments, loc, args, unquote),
-		PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, unquote),
-		NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, unquote),
-		TailCall:            n.TailCall,
-	}
+func (n *GenericReceiverlessMethodCallNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &GenericReceiverlessMethodCallNode{
+				TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				MethodName:          n.MethodName.splice(loc, args, newFlags).(IdentifierNode),
+				TypeArguments:       SpliceSlice(n.TypeArguments, loc, args, newFlags),
+				PositionalArguments: SpliceSlice(n.PositionalArguments, loc, args, newFlags),
+				NamedArguments:      SpliceSlice(n.NamedArguments, loc, args, newFlags),
+				TailCall:            n.TailCall,
+			}
+		},
+	)
 }
 
 func (n *GenericReceiverlessMethodCallNode) MacroType(env *types.GlobalEnvironment) types.Type {

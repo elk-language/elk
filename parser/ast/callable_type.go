@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -20,27 +21,33 @@ type CallableTypeNode struct {
 	IsPure     bool
 }
 
-func (n *CallableTypeNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	params := SpliceSlice(n.Parameters, loc, args, unquote)
+func (n *CallableTypeNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			params := SpliceSlice(n.Parameters, loc, args, newFlags)
 
-	var returnType TypeNode
-	if n.ReturnType != nil {
-		returnType = n.ReturnType.splice(loc, args, unquote).(TypeNode)
-	}
+			var returnType TypeNode
+			if n.ReturnType != nil {
+				returnType = n.ReturnType.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	var throwType TypeNode
-	if n.ThrowType != nil {
-		throwType = n.ThrowType.splice(loc, args, unquote).(TypeNode)
-	}
+			var throwType TypeNode
+			if n.ThrowType != nil {
+				throwType = n.ThrowType.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	return &CallableTypeNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Parameters:    params,
-		ReturnType:    returnType,
-		ThrowType:     throwType,
-		IsClosure:     n.IsClosure,
-		IsPure:        n.IsPure,
-	}
+			return &CallableTypeNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Parameters:    params,
+				ReturnType:    returnType,
+				ThrowType:     throwType,
+				IsClosure:     n.IsClosure,
+				IsPure:        n.IsPure,
+			}
+		},
+	)
 }
 
 func (n *CallableTypeNode) MacroType(env *types.GlobalEnvironment) types.Type {

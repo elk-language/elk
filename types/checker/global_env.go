@@ -41,6 +41,7 @@ Example:
 		"compile_if!",
 		[]*types.Parameter{
 			types.NewParameter(
+				"",
 				symbol.ToSymbol("if_node"),
 				types.NewUnion(
 					astType.MustSubtypeString("IfExpressionNode"),

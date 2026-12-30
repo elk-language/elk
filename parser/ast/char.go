@@ -3,6 +3,7 @@ package ast
 import (
 	"fmt"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value"
@@ -14,11 +15,17 @@ type CharLiteralNode struct {
 	Value rune // value of the string literal
 }
 
-func (n *CharLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &CharLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *CharLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &CharLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *CharLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -106,11 +113,17 @@ type RawCharLiteralNode struct {
 	Value rune // value of the char literal
 }
 
-func (n *RawCharLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &RawCharLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *RawCharLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &RawCharLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *RawCharLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {

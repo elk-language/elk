@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -16,11 +17,17 @@ type NilablePatternNode struct {
 	Pattern PatternNode
 }
 
-func (n *NilablePatternNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &NilablePatternNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Pattern:       n.Pattern.splice(loc, args, unquote).(PatternNode),
-	}
+func (n *NilablePatternNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &NilablePatternNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Pattern:       n.Pattern.splice(loc, args, newFlags).(PatternNode),
+			}
+		},
+	)
 }
 
 func (n *NilablePatternNode) MacroType(env *types.GlobalEnvironment) types.Type {

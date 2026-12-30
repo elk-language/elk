@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -31,23 +32,29 @@ type StructDeclarationNode struct {
 	Body           []StructBodyStatementNode // body of the struct
 }
 
-func (n *StructDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var constant ExpressionNode
-	if n.Constant != nil {
-		constant = n.Constant.splice(loc, args, unquote).(ExpressionNode)
-	}
+func (n *StructDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var constant ExpressionNode
+			if n.Constant != nil {
+				constant = n.Constant.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	typeParams := SpliceSlice(n.TypeParameters, loc, args, unquote)
-	body := SpliceSlice(n.Body, loc, args, unquote)
+			typeParams := SpliceSlice(n.TypeParameters, loc, args, newFlags)
+			body := SpliceSlice(n.Body, loc, args, newFlags)
 
-	return &StructDeclarationNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		Immutable:              n.Immutable,
-		Constant:               constant,
-		TypeParameters:         typeParams,
-		Body:                   body,
-	}
+			return &StructDeclarationNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				Immutable:              n.Immutable,
+				Constant:               constant,
+				TypeParameters:         typeParams,
+				Body:                   body,
+			}
+		},
+	)
 }
 
 func (n *StructDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {

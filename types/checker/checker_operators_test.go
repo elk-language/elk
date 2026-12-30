@@ -98,7 +98,7 @@ func TestTilde(t *testing.T) {
 				~Foo()
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(30, 3, 5), P(35, 3, 10)), "method `~` is not defined on type `Foo`"),
+				diagnostic.NewFailure(L("<main>", P(30, 3, 5), P(30, 3, 5)), "method `~` is not defined on type `Foo`"),
 			},
 		},
 		"valid call": {
@@ -135,7 +135,7 @@ func TestUnaryMinus(t *testing.T) {
 				-Foo()
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(30, 3, 5), P(35, 3, 10)), "method `-@` is not defined on type `Foo`"),
+				diagnostic.NewFailure(L("<main>", P(30, 3, 5), P(30, 3, 5)), "method `-@` is not defined on type `Foo`"),
 			},
 		},
 		"valid call": {
@@ -172,7 +172,7 @@ func TestUnaryPlus(t *testing.T) {
 				+Foo()
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(30, 3, 5), P(35, 3, 10)), "method `+@` is not defined on type `Foo`"),
+				diagnostic.NewFailure(L("<main>", P(30, 3, 5), P(30, 3, 5)), "method `+@` is not defined on type `Foo`"),
 			},
 		},
 		"valid call": {
@@ -523,7 +523,7 @@ func TestBinaryOpMethod(t *testing.T) {
 				var a: String = Foo() + "lol"
 			`,
 			err: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L("<main>", P(41, 4, 21), P(53, 4, 33)), "method `+` is not defined on type `Foo`"),
+				diagnostic.NewFailure(L("<main>", P(47, 4, 27), P(47, 4, 27)), "method `+` is not defined on type `Foo`"),
 			},
 		},
 	}
@@ -543,7 +543,7 @@ func TestAdd(t *testing.T) {
 			`,
 			err: diagnostic.DiagnosticList{
 				diagnostic.NewFailure(
-					L("<main>", P(18, 2, 18), P(26, 2, 26)),
+					L("<main>", P(20, 2, 20), P(20, 2, 20)),
 					"no overload of `+` matches the given arguments\n  signature: `def +(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def +@1(other: Std::Int): Std::Int`\n             `def +@2(other: Std::Float): Std::Float`\n             `def +@3(other: Std::BigFloat): Std::BigFloat`",
 				),
 			},
@@ -610,7 +610,7 @@ func TestSubtract(t *testing.T) {
 			`,
 			err: diagnostic.DiagnosticList{
 				diagnostic.NewFailure(
-					L("<main>", P(18, 2, 18), P(26, 2, 26)),
+					L("<main>", P(20, 2, 20), P(20, 2, 20)),
 					"no overload of `-` matches the given arguments\n  signature: `def -(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def -@1(other: Std::Int): Std::Int`\n             `def -@2(other: Std::Float): Std::Float`\n             `def -@3(other: Std::BigFloat): Std::BigFloat`",
 				),
 			},
@@ -677,7 +677,7 @@ func TestMultiply(t *testing.T) {
 			`,
 			err: diagnostic.DiagnosticList{
 				diagnostic.NewFailure(
-					L("<main>", P(18, 2, 18), P(26, 2, 26)),
+					L("<main>", P(20, 2, 20), P(20, 2, 20)),
 					"no overload of `*` matches the given arguments\n  signature: `def *(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def *@1(other: Std::Int): Std::Int`\n             `def *@2(other: Std::Float): Std::Float`\n             `def *@3(other: Std::BigFloat): Std::BigFloat`",
 				),
 			},
@@ -744,7 +744,7 @@ func TestDivide(t *testing.T) {
 			`,
 			err: diagnostic.DiagnosticList{
 				diagnostic.NewFailure(
-					L("<main>", P(18, 2, 18), P(26, 2, 26)),
+					L("<main>", P(20, 2, 20), P(20, 2, 20)),
 					"no overload of `/` matches the given arguments\n  signature: `def /(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def /@1(other: Std::Int): Std::Int`\n             `def /@2(other: Std::Float): Std::Float`\n             `def /@3(other: Std::BigFloat): Std::BigFloat`",
 				),
 			},
@@ -811,7 +811,7 @@ func TestExponentiate(t *testing.T) {
 			`,
 			err: diagnostic.DiagnosticList{
 				diagnostic.NewFailure(
-					L("<main>", P(18, 2, 18), P(27, 2, 27)),
+					L("<main>", P(20, 2, 20), P(21, 2, 21)),
 					"no overload of `**` matches the given arguments\n  signature: `def **(other: Std::CoercibleNumeric): Std::CoercibleNumeric`\n             `def **@1(other: Std::Int): Std::Int`\n             `def **@2(other: Std::Float): Std::Float`\n             `def **@3(other: Std::BigFloat): Std::BigFloat`",
 				),
 			},

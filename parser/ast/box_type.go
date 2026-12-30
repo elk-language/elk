@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -17,12 +18,18 @@ type BoxTypeNode struct {
 	TypeNode  TypeNode // right hand side
 }
 
-func (n *BoxTypeNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &BoxTypeNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Immutable:     n.Immutable,
-		TypeNode:      n.TypeNode.splice(loc, args, unquote).(ComplexConstantNode),
-	}
+func (n *BoxTypeNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &BoxTypeNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Immutable:     n.Immutable,
+				TypeNode:      n.TypeNode.splice(loc, args, newFlags).(ComplexConstantNode),
+			}
+		},
+	)
 }
 
 func (n *BoxTypeNode) MacroType(env *types.GlobalEnvironment) types.Type {

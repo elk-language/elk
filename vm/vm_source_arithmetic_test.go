@@ -70,7 +70,7 @@ func TestVMSource_RightBitshift(t *testing.T) {
 		"String >> Int": {
 			source: "'36' >> 5",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(8, 1, 9)), "method `>>` is not defined on type `Std::String`"),
+				diagnostic.NewFailure(L(P(5, 1, 6), P(6, 1, 7)), "method `>>` is not defined on type `Std::String`"),
 			},
 		},
 
@@ -256,7 +256,7 @@ func TestVMSource_LogicalRightBitshift(t *testing.T) {
 		"Int >>> String": {
 			source: "3 >>> 'foo'",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(10, 1, 11)), "method `>>>` is not defined on type `Std::Int`"),
+				diagnostic.NewFailure(L(P(2, 1, 3), P(4, 1, 5)), "method `>>>` is not defined on type `Std::Int`"),
 			},
 		},
 		"Int64 >>> String": {
@@ -274,7 +274,7 @@ func TestVMSource_LogicalRightBitshift(t *testing.T) {
 		"String >>> Int": {
 			source: "'36' >>> 5",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(9, 1, 10)), "method `>>>` is not defined on type `Std::String`"),
+				diagnostic.NewFailure(L(P(5, 1, 6), P(7, 1, 8)), "method `>>>` is not defined on type `Std::String`"),
 			},
 		},
 
@@ -455,7 +455,7 @@ func TestVMSource_LeftBitshift(t *testing.T) {
 		"String << Int": {
 			source: "'36' << 5",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(8, 1, 9)), "method `<<` is not defined on type `Std::String`"),
+				diagnostic.NewFailure(L(P(5, 1, 6), P(6, 1, 7)), "method `<<` is not defined on type `Std::String`"),
 			},
 		},
 
@@ -653,13 +653,13 @@ func TestVMSource_LogicalLeftBitshift(t *testing.T) {
 		"String <<< Int": {
 			source: "'36' <<< 5",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(9, 1, 10)), "method `<<<` is not defined on type `Std::String`"),
+				diagnostic.NewFailure(L(P(5, 1, 6), P(7, 1, 8)), "method `<<<` is not defined on type `Std::String`"),
 			},
 		},
 		"Int <<< Int": {
 			source: "16 <<< 2",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(7, 1, 8)), "method `<<<` is not defined on type `Std::Int`"),
+				diagnostic.NewFailure(L(P(3, 1, 4), P(5, 1, 6)), "method `<<<` is not defined on type `Std::Int`"),
 			},
 		},
 		"Int64 <<< Int64": {
@@ -827,7 +827,7 @@ func TestVMSource_BitwiseAnd(t *testing.T) {
 		"Float & Int": {
 			source: "3.6 & 5",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(6, 1, 7)), "method `&` is not defined on type `Std::Float`"),
+				diagnostic.NewFailure(L(P(4, 1, 5), P(4, 1, 5)), "method `&` is not defined on type `Std::Float`"),
 			},
 		},
 		"Int64 & String": {
@@ -851,7 +851,7 @@ func TestVMSource_BitwiseAnd(t *testing.T) {
 		"String & Int": {
 			source: "'36' & 5",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(7, 1, 8)), "method `&` is not defined on type `Std::String`"),
+				diagnostic.NewFailure(L(P(5, 1, 6), P(5, 1, 6)), "method `&` is not defined on type `Std::String`"),
 			},
 		},
 		"Int & Int": {
@@ -898,13 +898,13 @@ func TestVMSource_BitwiseAndNot(t *testing.T) {
 		"String &~ Int": {
 			source: "'36' &~ 5",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(8, 1, 9)), "method `&~` is not defined on type `Std::String`"),
+				diagnostic.NewFailure(L(P(5, 1, 6), P(6, 1, 7)), "method `&~` is not defined on type `Std::String`"),
 			},
 		},
 		"Float &~ Int": {
 			source: "3.6 &~ 5",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(7, 1, 8)), "method `&~` is not defined on type `Std::Float`"),
+				diagnostic.NewFailure(L(P(4, 1, 5), P(5, 1, 6)), "method `&~` is not defined on type `Std::Float`"),
 			},
 		},
 		"Int &~ Int": {
@@ -951,13 +951,13 @@ func TestVMSource_BitwiseOr(t *testing.T) {
 		"String | Int": {
 			source: "'36' | 5",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(7, 1, 8)), "method `|` is not defined on type `Std::String`"),
+				diagnostic.NewFailure(L(P(5, 1, 6), P(5, 1, 6)), "method `|` is not defined on type `Std::String`"),
 			},
 		},
 		"Float | Int": {
 			source: "3.6 | 5",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(6, 1, 7)), "method `|` is not defined on type `Std::Float`"),
+				diagnostic.NewFailure(L(P(4, 1, 5), P(4, 1, 5)), "method `|` is not defined on type `Std::Float`"),
 			},
 		},
 		"Int | Int": {
@@ -1004,13 +1004,13 @@ func TestVMSource_BitwiseXor(t *testing.T) {
 		"String ^ Int": {
 			source: "'36' ^ 5",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(7, 1, 8)), "method `^` is not defined on type `Std::String`"),
+				diagnostic.NewFailure(L(P(5, 1, 6), P(5, 1, 6)), "method `^` is not defined on type `Std::String`"),
 			},
 		},
 		"Float ^ Int": {
 			source: "3.6 ^ 5",
 			wantCompileErr: diagnostic.DiagnosticList{
-				diagnostic.NewFailure(L(P(0, 1, 1), P(6, 1, 7)), "method `^` is not defined on type `Std::Float`"),
+				diagnostic.NewFailure(L(P(4, 1, 5), P(4, 1, 5)), "method `^` is not defined on type `Std::Float`"),
 			},
 		},
 		"Int ^ Int": {

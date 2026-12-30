@@ -9,7 +9,6 @@ import (
 	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/concurrent"
 	"github.com/elk-language/elk/ds"
-	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/value/ivar"
 	"github.com/elk-language/elk/value/symbol"
 )
@@ -23,13 +22,15 @@ type NamespaceWithIvarIndices interface {
 
 type Namespace interface {
 	Type
+	Identifier
 	Name() string
 	DocComment() string
-	Declaration() *position.Location
-	Declarations() *concurrent.Slice[*position.Location]
-	AppendDeclaration(*position.Location)
-	Uses() *concurrent.Slice[*position.Location]
-	AppendUse(...*position.Location)
+	DeclarationFiles() *concurrent.Set[string]
+	AllDeclarationFiles() iter.Seq[string]
+	AddDeclarationFile(string)
+	UseFiles() *concurrent.Set[string]
+	AllUseFiles() iter.Seq[string]
+	AddUseFile(string)
 	SetDocComment(string)
 	AppendDocComment(string)
 	Parent() Namespace
@@ -51,16 +52,16 @@ type Namespace interface {
 	Constants() ConstantMap
 	Constant(name symbol.Symbol) (*Constant, bool)
 	ConstantString(name string) (*Constant, bool)
-	DefineConstant(docComment string, name symbol.Symbol, val Type, declaration *position.Location)
-	DefineConstantWithFullName(docComment string, name symbol.Symbol, fullName string, val Type, declaration *position.Location)
+	DefineConstant(docComment string, name symbol.Symbol, val Type, declaration string) *Constant
+	DefineConstantWithFullName(docComment string, name symbol.Symbol, fullName string, val Type, declaration string) *Constant
 
 	Subtypes() ConstantMap
 	Subtype(name symbol.Symbol) (*Constant, bool)
 	SubtypeString(name string) (*Constant, bool)
 	MustSubtype(name symbol.Symbol) Type
 	MustSubtypeString(name string) Type
-	DefineSubtype(name symbol.Symbol, val Type)
-	DefineSubtypeWithFullName(name symbol.Symbol, fullName string, val Type)
+	DefineSubtype(name symbol.Symbol, val Type) *Constant
+	DefineSubtypeWithFullName(name symbol.Symbol, fullName string, val Type) *Constant
 
 	Methods() MethodMap
 	Method(name symbol.Symbol) *Method
@@ -73,10 +74,10 @@ type Namespace interface {
 	InstanceVariableString(name string) *InstanceVariable
 	DefineInstanceVariable(name symbol.Symbol, ivar *InstanceVariable)
 
-	DefineClass(docComment string, primitive, abstract, sealed, noinit, immutable bool, name symbol.Symbol, parent Namespace, env *GlobalEnvironment, declaration *position.Location) *Class
-	DefineModule(docComment string, name symbol.Symbol, env *GlobalEnvironment, declaration *position.Location) *Module
-	DefineMixin(docComment string, abstract bool, name symbol.Symbol, env *GlobalEnvironment, declaration *position.Location) *Mixin
-	DefineInterface(docComment string, name symbol.Symbol, env *GlobalEnvironment, declaration *position.Location) *Interface
+	DefineClass(docComment string, primitive, abstract, sealed, noinit, immutable bool, name symbol.Symbol, parent Namespace, env *GlobalEnvironment, declaration string) *Class
+	DefineModule(docComment string, name symbol.Symbol, env *GlobalEnvironment, declaration string) *Module
+	DefineMixin(docComment string, abstract bool, name symbol.Symbol, env *GlobalEnvironment, declaration string) *Mixin
+	DefineInterface(docComment string, name symbol.Symbol, env *GlobalEnvironment, declaration string) *Interface
 }
 
 func IsSingletonMacroContainerType(namespace Type) bool {
@@ -122,11 +123,12 @@ func ConstantsDeepCopyEnv(constants ConstantMap, oldEnv, newEnv *GlobalEnvironme
 	newConstants := make(ConstantMap, len(constants))
 	for constName, constant := range constants {
 		newConstants[constName] = &Constant{
-			FullName:    constant.FullName,
-			Type:        DeepCopyEnv(constant.Type, oldEnv, newEnv),
-			docComment:  constant.docComment,
-			uses:        slices.Clone(constant.uses),
-			declaration: constant.declaration,
+			name:            constName,
+			fullName:        constant.fullName,
+			Type:            DeepCopyEnv(constant.Type, oldEnv, newEnv),
+			docComment:      constant.docComment,
+			useFiles:        constant.useFiles.CloneUnsafeValue(),
+			declarationFile: constant.declarationFile,
 		}
 	}
 	return newConstants
@@ -146,7 +148,8 @@ func InstanceVariablesDeepCopyEnv(ivars InstanceVariableMap, oldEnv, newEnv *Glo
 		newIvars[name] = NewInstanceVariable(
 			name,
 			DeepCopyEnv(ivar.Type, oldEnv, newEnv),
-			ivar.DocComment,
+			ivar.DocComment(),
+			ivar.declarationFile,
 			ivar.SingleAssignment,
 		)
 	}
@@ -918,10 +921,30 @@ func SortedOwnMethods(namespace Namespace) iter.Seq2[symbol.Symbol, *Method] {
 }
 
 type InstanceVariable struct {
-	Name             symbol.Symbol
+	name             symbol.Symbol
 	Type             Type
-	DocComment       string
+	docComment       string
 	SingleAssignment bool
+	declarationFile  string
+	useFiles         *concurrent.Set[string]
+}
+
+var _ GlobalIdentifier = &InstanceVariable{}
+
+func (i *InstanceVariable) Identifier(namespace Namespace) string {
+	return fmt.Sprintf("%s@%s", namespace.Name(), i.name.String())
+}
+
+func (i *InstanceVariable) IdentifierName() string {
+	return fmt.Sprintf("@%s", i.name.String())
+}
+
+func (i *InstanceVariable) FullName() string {
+	return i.IdentifierName()
+}
+
+func (i *InstanceVariable) Name() symbol.Symbol {
+	return i.name
 }
 
 func (i *InstanceVariable) Kind() string {
@@ -931,12 +954,76 @@ func (i *InstanceVariable) Kind() string {
 	return "variable"
 }
 
-func NewInstanceVariable(name symbol.Symbol, typ Type, docComment string, singleAssignment bool) *InstanceVariable {
+func (i *InstanceVariable) DocComment() string {
+	return i.docComment
+}
+
+func (i *InstanceVariable) IdentifierDocComment() string {
+	return i.docComment
+}
+
+func (i *InstanceVariable) DeclarationFile() string {
+	return i.declarationFile
+}
+
+func (i *InstanceVariable) InspectSignature() string {
+	var buf strings.Builder
+
+	if i.SingleAssignment {
+		buf.WriteString("val ")
+	} else {
+		buf.WriteString("var ")
+	}
+
+	buf.WriteString("@")
+	buf.WriteString(i.name.String())
+	buf.WriteString(": ")
+	buf.WriteString(Inspect(i.Type))
+
+	return buf.String()
+}
+
+func (i *InstanceVariable) InspectIdentifierSignature() string {
+	return i.InspectSignature()
+}
+
+func (i *InstanceVariable) AllDeclarationFiles() iter.Seq[string] {
+	return func(yield func(string) bool) {
+		yield(i.declarationFile)
+	}
+}
+
+func (i *InstanceVariable) UseFiles() *concurrent.Set[string] {
+	return i.useFiles
+}
+
+func (i *InstanceVariable) AllUseFiles() iter.Seq[string] {
+	return i.useFiles.All()
+}
+
+func (i *InstanceVariable) AddUseFile(file string) {
+	i.useFiles.Add(file)
+}
+
+func (i *InstanceVariable) Copy() *InstanceVariable {
 	return &InstanceVariable{
-		Name:             name,
+		name:             i.name,
+		Type:             i.Type,
+		docComment:       i.docComment,
+		declarationFile:  i.declarationFile,
+		SingleAssignment: i.SingleAssignment,
+		useFiles:         i.useFiles,
+	}
+}
+
+func NewInstanceVariable(name symbol.Symbol, typ Type, docComment string, declarationFile string, singleAssignment bool) *InstanceVariable {
+	return &InstanceVariable{
+		name:             name,
 		Type:             typ,
-		DocComment:       docComment,
+		docComment:       docComment,
+		declarationFile:  declarationFile,
 		SingleAssignment: singleAssignment,
+		useFiles:         concurrent.NewSet[string](),
 	}
 }
 

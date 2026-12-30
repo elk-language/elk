@@ -10,6 +10,7 @@ type WordCollectionContentNode interface {
 }
 
 func (*InvalidNode) wordCollectionContentNode()          {}
+func (*MacroArgumentNode) wordCollectionContentNode()    {}
 func (*RawStringLiteralNode) wordCollectionContentNode() {}
 
 // All nodes that should be able to appear as
@@ -22,6 +23,7 @@ type SymbolCollectionContentNode interface {
 }
 
 func (*InvalidNode) symbolCollectionContentNode()             {}
+func (*MacroArgumentNode) symbolCollectionContentNode()       {}
 func (*SimpleSymbolLiteralNode) symbolCollectionContentNode() {}
 
 // All nodes that should be able to appear as
@@ -33,5 +35,6 @@ type IntCollectionContentNode interface {
 	intCollectionContentNode()
 }
 
-func (*InvalidNode) intCollectionContentNode()    {}
-func (*IntLiteralNode) intCollectionContentNode() {}
+func (*InvalidNode) intCollectionContentNode()       {}
+func (*MacroArgumentNode) intCollectionContentNode() {}
+func (*IntLiteralNode) intCollectionContentNode()    {}

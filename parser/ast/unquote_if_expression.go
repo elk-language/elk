@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -19,13 +20,19 @@ type UnquoteIfExpressionNode struct {
 	ElseBody  []StatementNode // else expression body
 }
 
-func (n *UnquoteIfExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UnquoteIfExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Condition:     n.Condition.splice(loc, args, unquote).(ExpressionNode),
-		ThenBody:      SpliceSlice(n.ThenBody, loc, args, unquote),
-		ElseBody:      SpliceSlice(n.ElseBody, loc, args, unquote),
-	}
+func (n *UnquoteIfExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UnquoteIfExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Condition:     n.Condition.splice(loc, args, newFlags).(ExpressionNode),
+				ThenBody:      SpliceSlice(n.ThenBody, loc, args, newFlags),
+				ElseBody:      SpliceSlice(n.ElseBody, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *UnquoteIfExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

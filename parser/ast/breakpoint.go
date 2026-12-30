@@ -3,6 +3,7 @@ package ast
 import (
 	"fmt"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value"
@@ -14,10 +15,16 @@ type BreakpointNode struct {
 	TypecheckerContext value.Reference
 }
 
-func (n *BreakpointNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &BreakpointNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-	}
+func (n *BreakpointNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &BreakpointNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+			}
+		},
+	)
 }
 
 func (n *BreakpointNode) MacroType(env *types.GlobalEnvironment) types.Type {

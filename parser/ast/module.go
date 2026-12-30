@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -20,22 +21,28 @@ type ModuleDeclarationNode struct {
 	Bytecode value.Method
 }
 
-func (n *ModuleDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var constant ExpressionNode
-	if n.Constant != nil {
-		constant = n.Constant.splice(loc, args, unquote).(ExpressionNode)
-	}
+func (n *ModuleDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var constant ExpressionNode
+			if n.Constant != nil {
+				constant = n.Constant.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	body := SpliceSlice(n.Body, loc, args, unquote)
+			body := SpliceSlice(n.Body, loc, args, newFlags)
 
-	return &ModuleDeclarationNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		HasDefer:               n.HasDefer,
-		Constant:               constant,
-		Body:                   body,
-		Bytecode:               n.Bytecode,
-	}
+			return &ModuleDeclarationNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				HasDefer:               n.HasDefer,
+				Constant:               constant,
+				Body:                   body,
+				Bytecode:               n.Bytecode,
+			}
+		},
+	)
 }
 
 func (n *ModuleDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {

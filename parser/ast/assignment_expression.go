@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/token"
@@ -19,13 +20,19 @@ type AssignmentExpressionNode struct {
 	Right ExpressionNode // right hand side
 }
 
-func (n *AssignmentExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &AssignmentExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Op:            n.Op,
-		Left:          n.Left.splice(loc, args, unquote).(ExpressionNode),
-		Right:         n.Right.splice(loc, args, unquote).(ExpressionNode),
-	}
+func (n *AssignmentExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &AssignmentExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Op:            n.Op,
+				Left:          n.Left.splice(loc, args, newFlags).(ExpressionNode),
+				Right:         n.Right.splice(loc, args, newFlags).(ExpressionNode),
+			}
+		},
+	)
 }
 
 func (n *AssignmentExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {

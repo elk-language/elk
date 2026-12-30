@@ -1,10 +1,15 @@
 package diagnostic
 
 import (
+	"encoding/binary"
 	"fmt"
+	"iter"
+	"slices"
 	"strings"
 	"sync"
 
+	"github.com/cespare/xxhash/v2"
+	"github.com/elk-language/elk/ds"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/lexer/colorizer"
 	"github.com/elk-language/elk/position"
@@ -56,6 +61,8 @@ type Diagnostic struct {
 	Message  string
 }
 
+var _ ds.Hashable = &Diagnostic{}
+
 // Create a new diagnostic.
 func NewDiagnostic(loc *position.Location, msg string, severity Severity) *Diagnostic {
 	return &Diagnostic{
@@ -90,6 +97,35 @@ func NewWarning(loc *position.Location, msg string) *Diagnostic {
 		Message:  msg,
 		Severity: WARN,
 	}
+}
+
+func (e *Diagnostic) HashUint64() uint64 {
+	h := xxhash.New()
+	h.Write([]byte{byte(e.Severity)})
+	h.WriteString(e.Message)
+
+	b := make([]byte, 8)
+	binary.LittleEndian.PutUint64(b, e.Location.HashUint64())
+	h.Write(b)
+
+	return h.Sum64()
+}
+
+func (e *Diagnostic) EqualAny(other any) bool {
+	o, ok := other.(*Diagnostic)
+	if !ok {
+		return false
+	}
+
+	if e.Severity != o.Severity || e.Message != o.Message {
+		return false
+	}
+
+	if !e.Location.EqualAny(o.Location) {
+		return false
+	}
+
+	return true
 }
 
 // Implements the error interface.
@@ -286,6 +322,13 @@ func NewSyncDiagnosticList() *SyncDiagnosticList {
 }
 
 // Create and add a new error.
+func (e *SyncDiagnosticList) Copy() *SyncDiagnosticList {
+	return &SyncDiagnosticList{
+		DiagnosticList: slices.Clone(e.DiagnosticList),
+	}
+}
+
+// Create and add a new error.
 func (e *SyncDiagnosticList) Add(message string, loc *position.Location, severity Severity) {
 	e.Append(NewDiagnostic(loc, message, severity))
 }
@@ -328,6 +371,18 @@ func (e *SyncDiagnosticList) JoinErrList(other DiagnosticList) {
 	e.Mutex.Unlock()
 }
 
+func (e *SyncDiagnosticList) Length() int {
+	return len(e.DiagnosticList)
+}
+
+func (e *SyncDiagnosticList) Lock() {
+	e.Mutex.Lock()
+}
+
+func (e *SyncDiagnosticList) Unlock() {
+	e.Mutex.Unlock()
+}
+
 func (e *SyncDiagnosticList) Clear() {
 	e.Mutex.Lock()
 	defer e.Mutex.Unlock()
@@ -336,6 +391,32 @@ func (e *SyncDiagnosticList) Clear() {
 		return
 	}
 	e.DiagnosticList = e.DiagnosticList[0:0]
+}
+
+func (e *SyncDiagnosticList) All() iter.Seq2[int, *Diagnostic] {
+	return func(yield func(int, *Diagnostic) bool) {
+		e.Lock()
+		defer e.Unlock()
+
+		for i, diagnostic := range e.DiagnosticList {
+			if !yield(i, diagnostic) {
+				break
+			}
+		}
+	}
+}
+
+func (e *SyncDiagnosticList) Values() iter.Seq[*Diagnostic] {
+	return func(yield func(*Diagnostic) bool) {
+		e.Lock()
+		defer e.Unlock()
+
+		for _, diagnostic := range e.DiagnosticList {
+			if !yield(diagnostic) {
+				break
+			}
+		}
+	}
 }
 
 func (e *SyncDiagnosticList) IsFailure() bool {

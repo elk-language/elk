@@ -2,8 +2,10 @@ package types
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/elk-language/elk/bitfield"
+	"github.com/elk-language/elk/concurrent"
 	"github.com/elk-language/elk/value/ivar"
 	"github.com/elk-language/elk/value/symbol"
 )
@@ -25,6 +27,23 @@ func (m *Module) traverse(parent Type, enter func(node, parent Type) TraverseOpt
 	default:
 		return leave(m, parent)
 	}
+}
+
+func (m *Module) InspectSignature() string {
+	var buf strings.Builder
+
+	if m.native {
+		buf.WriteString("native ")
+	}
+
+	buf.WriteString("mixin ")
+	buf.WriteString(m.name)
+
+	return buf.String()
+}
+
+func (m *Module) InspectIdentifierSignature() string {
+	return m.InspectSignature()
 }
 
 func (m *Module) IvarIndices() *ivar.IvarIndices {
@@ -115,11 +134,13 @@ func NewModuleWithDetails(
 		parent: env.StdSubtypeClass(symbol.C_Module),
 		native: env.Init,
 		NamespaceBase: NamespaceBase{
-			docComment: docComment,
-			name:       name,
-			constants:  consts,
-			subtypes:   subtypes,
-			methods:    methods,
+			docComment:       docComment,
+			name:             name,
+			constants:        consts,
+			subtypes:         subtypes,
+			methods:          methods,
+			declarationFiles: concurrent.MakeSet[string](),
+			useFiles:         concurrent.MakeSet[string](),
 		},
 	}
 }
@@ -148,11 +169,13 @@ func (m *Module) Copy() *Module {
 		defined: m.defined,
 		native:  m.native,
 		NamespaceBase: NamespaceBase{
-			docComment: m.docComment,
-			name:       m.name,
-			constants:  m.constants,
-			subtypes:   m.subtypes,
-			methods:    m.methods,
+			docComment:       m.docComment,
+			name:             m.name,
+			constants:        m.constants,
+			subtypes:         m.subtypes,
+			methods:          m.methods,
+			declarationFiles: concurrent.MakeSet[string](),
+			useFiles:         concurrent.MakeSet[string](),
 		},
 	}
 }

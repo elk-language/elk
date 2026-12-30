@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -22,26 +23,32 @@ type InterfaceDeclarationNode struct {
 	Bytecode       value.Method
 }
 
-func (n *InterfaceDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var constant ExpressionNode
-	if n.Constant != nil {
-		constant = n.Constant.splice(loc, args, unquote).(ExpressionNode)
-	}
+func (n *InterfaceDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var constant ExpressionNode
+			if n.Constant != nil {
+				constant = n.Constant.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	typeParams := SpliceSlice(n.TypeParameters, loc, args, unquote)
-	body := SpliceSlice(n.Body, loc, args, unquote)
-	implements := SpliceSlice(n.Implements, loc, args, unquote)
+			typeParams := SpliceSlice(n.TypeParameters, loc, args, newFlags)
+			body := SpliceSlice(n.Body, loc, args, newFlags)
+			implements := SpliceSlice(n.Implements, loc, args, newFlags)
 
-	return &InterfaceDeclarationNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		HasDefer:               n.HasDefer,
-		Constant:               constant,
-		TypeParameters:         typeParams,
-		Body:                   body,
-		Implements:             implements,
-		Bytecode:               n.Bytecode,
-	}
+			return &InterfaceDeclarationNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				HasDefer:               n.HasDefer,
+				Constant:               constant,
+				TypeParameters:         typeParams,
+				Body:                   body,
+				Implements:             implements,
+				Bytecode:               n.Bytecode,
+			}
+		},
+	)
 }
 
 func (n *InterfaceDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {

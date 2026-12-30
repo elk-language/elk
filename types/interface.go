@@ -1,7 +1,10 @@
 package types
 
 import (
+	"strings"
+
 	"github.com/elk-language/elk/bitfield"
+	"github.com/elk-language/elk/concurrent"
 	"github.com/elk-language/elk/value/symbol"
 )
 
@@ -21,6 +24,30 @@ func (i *Interface) traverse(parent Type, enter func(node, parent Type) Traverse
 	default:
 		return leave(i, parent)
 	}
+}
+
+func (i *Interface) InspectSignature() string {
+	var buf strings.Builder
+
+	buf.WriteString("interface ")
+	buf.WriteString(i.name)
+
+	if len(i.typeParameters) > 0 {
+		buf.WriteByte('[')
+		for i, typeParam := range i.typeParameters {
+			if i != 0 {
+				buf.WriteString(", ")
+			}
+			buf.WriteString(typeParam.InspectSignature())
+		}
+		buf.WriteByte(']')
+	}
+
+	return buf.String()
+}
+
+func (i *Interface) InspectIdentifierSignature() string {
+	return i.InspectSignature()
 }
 
 func (i *Interface) IsGeneric() bool {
@@ -106,10 +133,12 @@ func NewInterfaceWithDetails(
 		parent:   parent,
 		compiled: env.Init,
 		NamespaceBase: NamespaceBase{
-			name:      name,
-			constants: consts,
-			methods:   methods,
-			subtypes:  subtypes,
+			name:             name,
+			constants:        consts,
+			methods:          methods,
+			subtypes:         subtypes,
+			declarationFiles: concurrent.MakeSet[string](),
+			useFiles:         concurrent.MakeSet[string](),
 		},
 	}
 }
@@ -140,10 +169,12 @@ func (i *Interface) Copy() *Interface {
 		singleton:      i.singleton,
 		typeParameters: i.typeParameters,
 		NamespaceBase: NamespaceBase{
-			name:      i.name,
-			constants: i.constants,
-			methods:   i.methods,
-			subtypes:  i.subtypes,
+			name:             i.name,
+			constants:        i.constants,
+			methods:          i.methods,
+			subtypes:         i.subtypes,
+			declarationFiles: concurrent.MakeSet[string](),
+			useFiles:         concurrent.MakeSet[string](),
 		},
 	}
 }

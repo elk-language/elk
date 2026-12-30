@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -19,6 +20,7 @@ type ParameterNode interface {
 }
 
 func (*InvalidNode) parameterNode()            {}
+func (*MacroArgumentNode) parameterNode()      {}
 func (*FormalParameterNode) parameterNode()    {}
 func (*MethodParameterNode) parameterNode()    {}
 func (*SignatureParameterNode) parameterNode() {}
@@ -64,30 +66,38 @@ const (
 // Represents a formal parameter in function or struct declarations eg. `foo: String = 'bar'`
 type FormalParameterNode struct {
 	TypedNodeBase
+	DocCommentableNodeBase
 	Name        IdentifierNode // name of the variable
 	TypeNode    TypeNode       // type of the variable
 	Initialiser ExpressionNode // value assigned to the variable
 	Kind        ParameterKind
 }
 
-func (n *FormalParameterNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var typeNode TypeNode
-	if n.TypeNode != nil {
-		typeNode = n.TypeNode.splice(loc, args, unquote).(TypeNode)
-	}
+func (n *FormalParameterNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var typeNode TypeNode
+			if n.TypeNode != nil {
+				typeNode = n.TypeNode.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	var init ExpressionNode
-	if n.Initialiser != nil {
-		init = n.Initialiser.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var init ExpressionNode
+			if n.Initialiser != nil {
+				init = n.Initialiser.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &FormalParameterNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Name:          n.Name.splice(loc, args, unquote).(IdentifierNode),
-		TypeNode:      typeNode,
-		Initialiser:   init,
-		Kind:          n.Kind,
-	}
+			return &FormalParameterNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				comment:       n.comment,
+				Name:          n.Name.splice(loc, args, newFlags).(IdentifierNode),
+				TypeNode:      typeNode,
+				Initialiser:   init,
+				Kind:          n.Kind,
+			}
+		},
+	)
 }
 
 func (n *FormalParameterNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -292,6 +302,7 @@ func (n *FormalParameterNode) Error() string {
 // Represents a formal parameter in method declarations eg. `foo: String = 'bar'`
 type MethodParameterNode struct {
 	TypedNodeBase
+	DocCommentableNodeBase
 	Name                IdentifierNode // name of the variable
 	TypeNode            TypeNode       // type of the variable
 	Initialiser         ExpressionNode // value assigned to the variable
@@ -299,25 +310,32 @@ type MethodParameterNode struct {
 	Kind                ParameterKind
 }
 
-func (n *MethodParameterNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var typeNode TypeNode
-	if n.TypeNode != nil {
-		typeNode = n.TypeNode.splice(loc, args, unquote).(TypeNode)
-	}
+func (n *MethodParameterNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var typeNode TypeNode
+			if n.TypeNode != nil {
+				typeNode = n.TypeNode.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	var init ExpressionNode
-	if n.Initialiser != nil {
-		init = n.Initialiser.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var init ExpressionNode
+			if n.Initialiser != nil {
+				init = n.Initialiser.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &MethodParameterNode{
-		TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Name:                n.Name.splice(loc, args, unquote).(IdentifierNode),
-		TypeNode:            typeNode,
-		Initialiser:         init,
-		SetInstanceVariable: n.SetInstanceVariable,
-		Kind:                n.Kind,
-	}
+			return &MethodParameterNode{
+				comment:             n.comment,
+				TypedNodeBase:       TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Name:                n.Name.splice(loc, args, newFlags).(IdentifierNode),
+				TypeNode:            typeNode,
+				Initialiser:         init,
+				SetInstanceVariable: n.SetInstanceVariable,
+				Kind:                n.Kind,
+			}
+		},
+	)
 }
 
 func (n *MethodParameterNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -536,25 +554,33 @@ func NewMethodParameterNode(loc *position.Location, name IdentifierNode, setIvar
 // Represents a signature parameter in method and function signatures eg. `foo?: String`
 type SignatureParameterNode struct {
 	TypedNodeBase
+	DocCommentableNodeBase
 	Name     IdentifierNode // name of the variable
 	TypeNode TypeNode       // type of the variable
 	Optional bool           // whether this parameter is optional
 	Kind     ParameterKind
 }
 
-func (n *SignatureParameterNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var typeNode TypeNode
-	if n.TypeNode != nil {
-		typeNode = n.TypeNode.splice(loc, args, unquote).(TypeNode)
-	}
+func (n *SignatureParameterNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var typeNode TypeNode
+			if n.TypeNode != nil {
+				typeNode = n.TypeNode.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	return &SignatureParameterNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Name:          n.Name.splice(loc, args, unquote).(IdentifierNode),
-		TypeNode:      typeNode,
-		Optional:      n.Optional,
-		Kind:          n.Kind,
-	}
+			return &SignatureParameterNode{
+				comment:       n.comment,
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Name:          n.Name.splice(loc, args, newFlags).(IdentifierNode),
+				TypeNode:      typeNode,
+				Optional:      n.Optional,
+				Kind:          n.Kind,
+			}
+		},
+	)
 }
 
 func (n *SignatureParameterNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -719,28 +745,36 @@ func NewSignatureParameterNode(loc *position.Location, name IdentifierNode, typ 
 // Represents an attribute declaration in getters, setters and accessors eg. `foo: String`
 type AttributeParameterNode struct {
 	TypedNodeBase
+	DocCommentableNodeBase
 	Name        IdentifierNode // name of the variable
 	TypeNode    TypeNode       // type of the variable
 	Initialiser ExpressionNode // value assigned to the variable
 }
 
-func (n *AttributeParameterNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	var typeNode TypeNode
-	if n.TypeNode != nil {
-		typeNode = n.TypeNode.splice(loc, args, unquote).(TypeNode)
-	}
+func (n *AttributeParameterNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			var typeNode TypeNode
+			if n.TypeNode != nil {
+				typeNode = n.TypeNode.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	var init ExpressionNode
-	if n.Initialiser != nil {
-		init = n.Initialiser.splice(loc, args, unquote).(ExpressionNode)
-	}
+			var init ExpressionNode
+			if n.Initialiser != nil {
+				init = n.Initialiser.splice(loc, args, newFlags).(ExpressionNode)
+			}
 
-	return &AttributeParameterNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Name:          n.Name.splice(loc, args, unquote).(IdentifierNode),
-		TypeNode:      typeNode,
-		Initialiser:   init,
-	}
+			return &AttributeParameterNode{
+				comment:       n.comment,
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Name:          n.Name.splice(loc, args, newFlags).(IdentifierNode),
+				TypeNode:      typeNode,
+				Initialiser:   init,
+			}
+		},
+	)
 }
 
 func (n *AttributeParameterNode) MacroType(env *types.GlobalEnvironment) types.Type {

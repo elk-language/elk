@@ -1379,8 +1379,12 @@ func newGoSelectSendCase(scope *nativeElkScope, expr ast.ExpressionNode, body []
 	}
 }
 
-func (c *GoCompiler) compileSelectCaseValues(expr ast.ExpressionNode, body []ast.StatementNode) *goSelectCase {
-	switch expr := expr.(type) {
+func (c *GoCompiler) compileSelectCaseValues(expression ast.ExpressionNode, body []ast.StatementNode) *goSelectCase {
+exprSwitch:
+	switch expr := expression.(type) {
+	case *ast.MacroArgumentNode:
+		expression = expr.Expression
+		goto exprSwitch
 	case nil:
 		return newGoSelectDefaultCase(nil, body)
 	case *ast.UnaryExpressionNode:
@@ -1507,7 +1511,12 @@ func (c *GoCompiler) compileSelectCaseBody(caseValue *goSelectCase, i int, selec
 		defer c.leaveScope()
 	}
 
-	switch expr := caseValue.expression.(type) {
+	expression := caseValue.expression
+exprSwitch:
+	switch expr := expression.(type) {
+	case *ast.MacroArgumentNode:
+		expression = expr.Expression
+		goto exprSwitch
 	case nil:
 		c.compileSimpleSelectCaseBody(caseValue, i)
 	case *ast.UnaryExpressionNode:
@@ -2155,7 +2164,7 @@ func (c *GoCompiler) compileMethodDefinition(name value.Symbol, method *types.Me
 					fmt.Sprintf(
 						"invalid runtime namespace: %T, for method: %s, under namespace: %s",
 						namespace,
-						method.InspectSignature(false),
+						method.InspectSignatureWithModifiers(false),
 						types.Inspect(method.DefinedUnder),
 					),
 				)
@@ -2377,7 +2386,7 @@ func (c *GoCompiler) compileNamespaceDefinition(parentNamespace, namespace types
 		if subtype.Type == namespace {
 			continue
 		}
-		c.compileSubtypeDefinition(namespace, subtype.Type, value.S(name), subtype.FullName)
+		c.compileSubtypeDefinition(namespace, subtype.Type, value.S(name), subtype.FullName())
 	}
 }
 
@@ -2908,6 +2917,8 @@ func (c *GoCompiler) compileExpression(node ast.ExpressionNode, valueIsIgnored b
 		return nilGoValue
 	case *ast.MacroBoundaryNode:
 		return c.compileMacroBoundaryNode(node, valueIsIgnored)
+	case *ast.MacroArgumentNode:
+		return c.compileExpression(node.Expression, valueIsIgnored)
 	case *ast.UnhygienicNode:
 		return c.compileUnhygienicExpressionNode(node, valueIsIgnored)
 	case *ast.TypeofExpressionNode:
@@ -3335,6 +3346,8 @@ func (c *GoCompiler) compilePattern(pattern ast.PatternNode, val *goValue) *goVa
 		return c.compilePattern(stmt.Pattern, val)
 	case *ast.UnhygienicNode:
 		return c.compileUnhygienicPatternNode(pat, val)
+	case *ast.MacroArgumentNode:
+		return c.compilePattern(pat.Expression.(ast.PatternNode), val)
 	default:
 		c.addFailure(
 			fmt.Sprintf("compilation of this pattern has not been implemented: %T", pattern),
@@ -3449,6 +3462,7 @@ func (c *GoCompiler) compileMapOrRecordPattern(val *goValue, typ types.Type, ele
 
 	for _, elementNode := range elementNodes {
 		loc := elementNode.Location()
+	elementSwitch:
 		switch e := elementNode.(type) {
 		case *ast.SymbolKeyValuePatternNode:
 			keyName := identifierToName(e.Key)
@@ -3473,6 +3487,9 @@ func (c *GoCompiler) compileMapOrRecordPattern(val *goValue, typ types.Type, ele
 			c.compileIdentifierMapPatternElement(val, e.Value, typ, loc)
 		case *ast.PrivateIdentifierNode:
 			c.compileIdentifierMapPatternElement(val, e.Value, typ, loc)
+		case *ast.MacroArgumentNode:
+			elementNode = e.Expression.(ast.PatternNode)
+			goto elementSwitch
 		default:
 			c.addFailure(
 				fmt.Sprintf("invalid map pattern element: %T", elementNode),
@@ -3501,7 +3518,11 @@ func (c *GoCompiler) compileListOrTuplePattern(val *goValue, elementType types.T
 	var restVariableName string
 	elementBeforeRestCount := -1
 	for i, element := range elementNodes {
+	elementSwitch:
 		switch e := element.(type) {
+		case *ast.MacroArgumentNode:
+			element = e.Expression.(ast.PatternNode)
+			goto elementSwitch
 		case *ast.RestPatternNode:
 			if elementBeforeRestCount != -1 {
 				c.addFailure(
@@ -3510,11 +3531,17 @@ func (c *GoCompiler) compileListOrTuplePattern(val *goValue, elementType types.T
 				)
 			}
 			elementBeforeRestCount = i
-			switch ident := e.Identifier.(type) {
+
+			identifier := e.Identifier
+		identSwitch:
+			switch ident := identifier.(type) {
 			case *ast.PrivateIdentifierNode:
 				restVariableName = ident.Value
 			case *ast.PublicIdentifierNode:
 				restVariableName = ident.Value
+			case *ast.MacroArgumentNode:
+				identifier = ident.Expression.(ast.IdentifierNode)
+				goto identSwitch
 			case nil:
 			default:
 				return errGoValue
@@ -3815,6 +3842,7 @@ func (c *GoCompiler) compileObjectPattern(val *goValue, objectTypeNode ast.Compl
 
 	for _, attr := range attributes {
 		loc := attr.Location()
+	attrSwitch:
 		switch e := attr.(type) {
 		case *ast.SymbolKeyValuePatternNode:
 			methodName := identifierToName(e.Key)
@@ -3842,6 +3870,9 @@ func (c *GoCompiler) compileObjectPattern(val *goValue, objectTypeNode ast.Compl
 			c.compileIdentifierObjectPatternAttribute(e.Value, c.typeOf(e), val, loc)
 		case *ast.PrivateIdentifierNode:
 			c.compileIdentifierObjectPatternAttribute(e.Value, c.typeOf(e), val, loc)
+		case *ast.MacroArgumentNode:
+			attr = e.Expression.(ast.PatternNode)
+			goto attrSwitch
 		default:
 			c.addFailure(
 				fmt.Sprintf("invalid object pattern attribute: %T", attr),
@@ -4046,6 +4077,8 @@ func (c *GoCompiler) compileForInAsNumericFor(
 ) *goValue {
 	var paramExpr ast.ExpressionNode
 	var paramName string
+
+paramSwitch:
 	switch p := param.(type) {
 	case *ast.PublicIdentifierNode:
 		paramExpr = p
@@ -4053,15 +4086,22 @@ func (c *GoCompiler) compileForInAsNumericFor(
 	case *ast.PrivateIdentifierNode:
 		paramExpr = p
 		paramName = p.Value
+	case *ast.MacroArgumentNode:
+		param = p.Expression.(ast.PatternNode)
+		goto paramSwitch
 	default:
 		return nil
 	}
 
+inSwitch:
 	switch in := inExpression.(type) {
 	case *ast.RangeLiteralNode:
 		return c.compileForInRangeLiteralAsNumericFor(label, in, then, paramExpr, paramName, typ, loc, valueIsIgnored)
 	case *ast.IntLiteralNode:
 		return c.compileForInIntLiteralAsNumericFor(label, in, then, paramExpr, paramName, typ, loc, valueIsIgnored)
+	case *ast.MacroArgumentNode:
+		inExpression = in.Expression
+		goto inSwitch
 	}
 
 	inExpressionType := c.typeOf(inExpression)
@@ -5053,16 +5093,7 @@ func (c *GoCompiler) compileDo(body func() *goValue, catches []*ast.CatchNode, f
 			location := catchNode.Location()
 
 			if catchNode.StackTraceVar != nil {
-				var stackTraceVarName string
-				switch s := catchNode.StackTraceVar.(type) {
-				case *ast.PublicIdentifierNode:
-					stackTraceVarName = s.Value
-				case *ast.PrivateIdentifierNode:
-					stackTraceVarName = s.Value
-				default:
-					panic(fmt.Sprintf("invalid stack trace variable name in catch: %T", catchNode.StackTraceVar))
-				}
-
+				stackTraceVarName := identifierToName(catchNode.StackTraceVar)
 				stackTraceType := c.typeOf(catchNode.StackTraceVar)
 				stackTraceVar := c.defineLocal(stackTraceVarName, stackTraceType, c.elkTypeToGoType(stackTraceType, false), location)
 				if stackTraceVar != nil {
@@ -6518,7 +6549,11 @@ func (c *GoCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNode) *go
 	for i := 0; i < len(node.Elements); i++ {
 		elementNode := node.Elements[i]
 
-		switch elementNode := elementNode.(type) {
+	elementSwitch:
+		switch elem := elementNode.(type) {
+		case *ast.MacroArgumentNode:
+			elementNode = elem.Expression
+			goto elementSwitch
 		case *ast.ModifierNode:
 			if node.Capacity != nil {
 				c.addFailure(
@@ -6531,20 +6566,20 @@ func (c *GoCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNode) *go
 			finalizeStaticElements()
 
 			var condType conditionType
-			switch elementNode.Modifier.Type {
+			switch elem.Modifier.Type {
 			case token.IF:
 				condType = ifConditionType
 			case token.UNLESS:
 				condType = unlessConditionType
 			default:
-				panic(fmt.Sprintf("invalid collection modifier: %#v", elementNode.Modifier))
+				panic(fmt.Sprintf("invalid collection modifier: %#v", elem.Modifier))
 			}
 
 			c.compileIfWithConditionExpression(
 				condType,
-				elementNode.Right,
+				elem.Right,
 				func() *goValue {
-					switch then := elementNode.Left.(type) {
+					switch then := elem.Left.(type) {
 					case *ast.KeyValueExpressionNode:
 						key := c.compileExpression(then.Key, false)
 						val := c.compileExpression(then.Value, false)
@@ -6576,10 +6611,10 @@ func (c *GoCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNode) *go
 
 			c.compileForIn(
 				"",
-				elementNode.Pattern,
-				elementNode.InExpression,
+				elem.Pattern,
+				elem.InExpression,
 				func() *goValue {
-					switch then := elementNode.ThenExpression.(type) {
+					switch then := elem.ThenExpression.(type) {
 					case *ast.KeyValueExpressionNode:
 						key := c.compileExpression(then.Key, false)
 						val := c.compileExpression(then.Value, false)
@@ -6611,9 +6646,9 @@ func (c *GoCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNode) *go
 
 			c.compileIfWithConditionExpression(
 				ifConditionType,
-				elementNode.Condition,
+				elem.Condition,
 				func() *goValue {
-					switch then := elementNode.ThenExpression.(type) {
+					switch then := elem.ThenExpression.(type) {
 					case *ast.KeyValueExpressionNode:
 						key := c.compileExpression(then.Key, false)
 						val := c.compileExpression(then.Value, false)
@@ -6629,7 +6664,7 @@ func (c *GoCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNode) *go
 					return nilGoValue
 				},
 				func() *goValue {
-					switch then := elementNode.ElseExpression.(type) {
+					switch then := elem.ElseExpression.(type) {
 					case *ast.KeyValueExpressionNode:
 						key := c.compileExpression(then.Key, false)
 						val := c.compileExpression(then.Value, false)
@@ -6648,8 +6683,8 @@ func (c *GoCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNode) *go
 				true,
 			)
 		case *ast.PublicIdentifierNode:
-			key := c.valueToGoSource(value.ToSymbol(elementNode.Value).ToValue(), c.checker.Std(symbol.C_Symbol), false)
-			val := c.compileLocalVariableAccess(elementNode.Value, c.typeOf(elementNode))
+			key := c.valueToGoSource(value.ToSymbol(elem.Value).ToValue(), c.checker.Std(symbol.C_Symbol), false)
+			val := c.compileLocalVariableAccess(elem.Value, c.typeOf(elementNode))
 			if tmp != nil {
 				c.compileMapSet(tmp, key, val, elementNode.Location())
 			} else {
@@ -6657,8 +6692,8 @@ func (c *GoCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNode) *go
 				dependencies = append(dependencies, key, val)
 			}
 		case *ast.PrivateIdentifierNode:
-			key := c.valueToGoSource(value.ToSymbol(elementNode.Value).ToValue(), c.checker.Std(symbol.C_Symbol), false)
-			val := c.compileLocalVariableAccess(elementNode.Value, c.typeOf(elementNode))
+			key := c.valueToGoSource(value.ToSymbol(elem.Value).ToValue(), c.checker.Std(symbol.C_Symbol), false)
+			val := c.compileLocalVariableAccess(elem.Value, c.typeOf(elementNode))
 			if tmp != nil {
 				c.compileMapSet(tmp, key, val, elementNode.Location())
 			} else {
@@ -6666,8 +6701,8 @@ func (c *GoCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNode) *go
 				dependencies = append(dependencies, key, val)
 			}
 		case *ast.KeyValueExpressionNode:
-			key := c.compileExpression(elementNode.Key, false)
-			val := c.compileExpression(elementNode.Value, false)
+			key := c.compileExpression(elem.Key, false)
+			val := c.compileExpression(elem.Value, false)
 			if tmp != nil {
 				c.compileMapSet(tmp, key, val, elementNode.Location())
 			} else {
@@ -6675,8 +6710,8 @@ func (c *GoCompiler) compileHashMapLiteralNode(node *ast.HashMapLiteralNode) *go
 				dependencies = append(dependencies, key, val)
 			}
 		case *ast.SymbolKeyValueExpressionNode:
-			key := c.valueToGoSource(value.ToSymbol(identifierToName(elementNode.Key)).ToValue(), c.checker.Std(symbol.C_Symbol), false)
-			val := c.compileExpression(elementNode.Value, false)
+			key := c.valueToGoSource(value.ToSymbol(identifierToName(elem.Key)).ToValue(), c.checker.Std(symbol.C_Symbol), false)
+			val := c.compileExpression(elem.Value, false)
 			if tmp != nil {
 				c.compileMapSet(tmp, key, val, elementNode.Location())
 			} else {
@@ -6855,25 +6890,29 @@ func (c *GoCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLiteralNod
 	for i := 0; i < len(node.Elements); i++ {
 		elementNode := node.Elements[i]
 
-		switch elementNode := elementNode.(type) {
+	elementSwitch:
+		switch elem := elementNode.(type) {
+		case *ast.MacroArgumentNode:
+			elementNode = elem.Expression
+			goto elementSwitch
 		case *ast.ModifierNode:
 			finalizeStaticElements()
 
 			var condType conditionType
-			switch elementNode.Modifier.Type {
+			switch elem.Modifier.Type {
 			case token.IF:
 				condType = ifConditionType
 			case token.UNLESS:
 				condType = unlessConditionType
 			default:
-				panic(fmt.Sprintf("invalid collection modifier: %#v", elementNode.Modifier))
+				panic(fmt.Sprintf("invalid collection modifier: %#v", elem.Modifier))
 			}
 
 			c.compileIfWithConditionExpression(
 				condType,
-				elementNode.Right,
+				elem.Right,
 				func() *goValue {
-					switch then := elementNode.Left.(type) {
+					switch then := elem.Left.(type) {
 					case *ast.KeyValueExpressionNode:
 						key := c.compileExpression(then.Key, false)
 						val := c.compileExpression(then.Value, false)
@@ -6883,13 +6922,13 @@ func (c *GoCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLiteralNod
 						val := c.compileExpression(then.Value, false)
 						c.compileMapSet(tmp, key, val, then.Location())
 					default:
-						panic(fmt.Sprintf("invalid hash record element: %#v", elementNode))
+						panic(fmt.Sprintf("invalid hash record element: %#v", elem))
 					}
 
 					return nilGoValue
 				},
 				nil,
-				c.typeOf(elementNode),
+				c.typeOf(elem),
 				true,
 			)
 		case *ast.ModifierForInNode:
@@ -6897,10 +6936,10 @@ func (c *GoCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLiteralNod
 
 			c.compileForIn(
 				"",
-				elementNode.Pattern,
-				elementNode.InExpression,
+				elem.Pattern,
+				elem.InExpression,
 				func() *goValue {
-					switch then := elementNode.ThenExpression.(type) {
+					switch then := elem.ThenExpression.(type) {
 					case *ast.KeyValueExpressionNode:
 						key := c.compileExpression(then.Key, false)
 						val := c.compileExpression(then.Value, false)
@@ -6910,13 +6949,13 @@ func (c *GoCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLiteralNod
 						val := c.compileExpression(then.Value, false)
 						c.compileMapSet(tmp, key, val, then.Location())
 					default:
-						panic(fmt.Sprintf("invalid hash map element: %#v", elementNode))
+						panic(fmt.Sprintf("invalid hash map element: %#v", elem))
 					}
 
 					return nilGoValue
 				},
-				c.typeOf(elementNode),
-				elementNode.Location(),
+				c.typeOf(elem),
+				elem.Location(),
 				true,
 			)
 		case *ast.ModifierIfElseNode:
@@ -6924,9 +6963,9 @@ func (c *GoCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLiteralNod
 
 			c.compileIfWithConditionExpression(
 				ifConditionType,
-				elementNode.Condition,
+				elem.Condition,
 				func() *goValue {
-					switch then := elementNode.ThenExpression.(type) {
+					switch then := elem.ThenExpression.(type) {
 					case *ast.KeyValueExpressionNode:
 						key := c.compileExpression(then.Key, false)
 						val := c.compileExpression(then.Value, false)
@@ -6936,13 +6975,13 @@ func (c *GoCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLiteralNod
 						val := c.compileExpression(then.Value, false)
 						c.compileMapSet(tmp, key, val, then.Location())
 					default:
-						panic(fmt.Sprintf("invalid hash record element: %#v", elementNode))
+						panic(fmt.Sprintf("invalid hash record element: %#v", elem))
 					}
 
 					return nilGoValue
 				},
 				func() *goValue {
-					switch then := elementNode.ElseExpression.(type) {
+					switch then := elem.ElseExpression.(type) {
 					case *ast.KeyValueExpressionNode:
 						key := c.compileExpression(then.Key, false)
 						val := c.compileExpression(then.Value, false)
@@ -6952,52 +6991,52 @@ func (c *GoCompiler) compileHashRecordLiteralNode(node *ast.HashRecordLiteralNod
 						val := c.compileExpression(then.Value, false)
 						c.compileMapSet(tmp, key, val, then.Location())
 					default:
-						panic(fmt.Sprintf("invalid hash record element: %#v", elementNode))
+						panic(fmt.Sprintf("invalid hash record element: %#v", elem))
 					}
 
 					return nilGoValue
 				},
-				c.typeOf(elementNode),
+				c.typeOf(elem),
 				true,
 			)
 		case *ast.PublicIdentifierNode:
-			key := c.valueToGoSource(value.ToSymbol(elementNode.Value).ToValue(), c.checker.Std(symbol.C_Symbol), false)
-			val := c.compileLocalVariableAccess(elementNode.Value, c.typeOf(elementNode))
+			key := c.valueToGoSource(value.ToSymbol(elem.Value).ToValue(), c.checker.Std(symbol.C_Symbol), false)
+			val := c.compileLocalVariableAccess(elem.Value, c.typeOf(elem))
 			if tmp != nil {
-				c.compileMapSet(tmp, key, val, elementNode.Location())
+				c.compileMapSet(tmp, key, val, elem.Location())
 			} else {
 				pairValues = append(pairValues, goValuePair{key: key, value: val})
 				dependencies = append(dependencies, key, val)
 			}
 		case *ast.PrivateIdentifierNode:
-			key := c.valueToGoSource(value.ToSymbol(elementNode.Value).ToValue(), c.checker.Std(symbol.C_Symbol), false)
-			val := c.compileLocalVariableAccess(elementNode.Value, c.typeOf(elementNode))
+			key := c.valueToGoSource(value.ToSymbol(elem.Value).ToValue(), c.checker.Std(symbol.C_Symbol), false)
+			val := c.compileLocalVariableAccess(elem.Value, c.typeOf(elem))
 			if tmp != nil {
-				c.compileMapSet(tmp, key, val, elementNode.Location())
+				c.compileMapSet(tmp, key, val, elem.Location())
 			} else {
 				pairValues = append(pairValues, goValuePair{key: key, value: val})
 				dependencies = append(dependencies, key, val)
 			}
 		case *ast.KeyValueExpressionNode:
-			key := c.compileExpression(elementNode.Key, false)
-			val := c.compileExpression(elementNode.Value, false)
+			key := c.compileExpression(elem.Key, false)
+			val := c.compileExpression(elem.Value, false)
 			if tmp != nil {
-				c.compileMapSet(tmp, key, val, elementNode.Location())
+				c.compileMapSet(tmp, key, val, elem.Location())
 			} else {
 				pairValues = append(pairValues, goValuePair{key: key, value: val})
 				dependencies = append(dependencies, key, val)
 			}
 		case *ast.SymbolKeyValueExpressionNode:
-			key := c.valueToGoSource(value.ToSymbol(identifierToName(elementNode.Key)).ToValue(), c.checker.Std(symbol.C_Symbol), false)
-			val := c.compileExpression(elementNode.Value, false)
+			key := c.valueToGoSource(value.ToSymbol(identifierToName(elem.Key)).ToValue(), c.checker.Std(symbol.C_Symbol), false)
+			val := c.compileExpression(elem.Value, false)
 			if tmp != nil {
-				c.compileMapSet(tmp, key, val, elementNode.Location())
+				c.compileMapSet(tmp, key, val, elem.Location())
 			} else {
 				pairValues = append(pairValues, goValuePair{key: key, value: val})
 				dependencies = append(dependencies, key, val)
 			}
 		default:
-			panic(fmt.Sprintf("invalid element in hashrecord literal: %#v", elementNode))
+			panic(fmt.Sprintf("invalid element in hashrecord literal: %#v", elem))
 		}
 	}
 
@@ -7135,6 +7174,8 @@ func (c *GoCompiler) compileStringLiteralContentNode(node ast.StringLiteralConte
 		return c.compileStringInspectInterpolationNode(node)
 	case *ast.StringInterpolationNode:
 		return c.compileStringInterpolationNode(node)
+	case *ast.MacroArgumentNode:
+		return c.compileStringLiteralContentNode(node.Expression.(ast.StringLiteralContentNode))
 	default:
 		panic(fmt.Sprintf("invalid string content node: %T", node))
 	}
@@ -7150,6 +7191,8 @@ func (c *GoCompiler) compileRegexLiteralContentNode(node ast.RegexLiteralContent
 		)
 	case *ast.RegexInterpolationNode:
 		return c.compileRegexInterpolationNode(node)
+	case *ast.MacroArgumentNode:
+		return c.compileRegexLiteralContentNode(node.Expression.(ast.RegexLiteralContentNode))
 	default:
 		panic(fmt.Sprintf("invalid regex content node: %T", node))
 	}
@@ -7327,11 +7370,16 @@ func (c *GoCompiler) compileBoxOfInstanceVariable(ivarName value.Symbol, typ typ
 }
 
 func (c *GoCompiler) compileBoxOfExpressionNode(node *ast.BoxOfExpressionNode, valueIsIgnored bool) *goValue {
-	switch n := node.Expression.(type) {
+	expression := node.Expression
+exprSwitch:
+	switch n := expression.(type) {
 	case *ast.PublicIdentifierNode, *ast.PrivateIdentifierNode:
 		return c.compileBoxOfLocal(n, c.typeOf(node))
 	case *ast.PublicInstanceVariableNode:
 		return c.compileBoxOfInstanceVariableNode(node, n, valueIsIgnored)
+	case *ast.MacroArgumentNode:
+		expression = n.Expression
+		goto exprSwitch
 	default:
 		c.addFailure(fmt.Sprintf("cannot take the address of: `%s`", node.Expression.Inspect()), node.Location())
 		return nilGoValue
@@ -8567,7 +8615,9 @@ func (c *GoCompiler) compileNamespaceBody(body []ast.StatementNode, typ types.Na
 }
 
 func (c *GoCompiler) compileAssignmentExpressionNode(node *ast.AssignmentExpressionNode, valueIsIgnored bool) *goValue {
-	switch n := node.Left.(type) {
+	left := node.Left
+leftSwitch:
+	switch n := left.(type) {
 	case *ast.PublicIdentifierNode:
 		return c.compileLocalVariableAssignment(n.Value, node.Op, node.Right, c.typeOf(node.Left), c.typeOf(node), node.Location())
 	case *ast.PrivateIdentifierNode:
@@ -8578,6 +8628,9 @@ func (c *GoCompiler) compileAssignmentExpressionNode(node *ast.AssignmentExpress
 		return c.compileInstanceVariableAssignment(node, n, valueIsIgnored)
 	case *ast.AttributeAccessNode:
 		return c.compileAttributeAssignmentNode(n.Receiver, n.AttributeName, node.Op, node.Right, node.Location(), valueIsIgnored)
+	case *ast.MacroArgumentNode:
+		left = n.Expression
+		goto leftSwitch
 	default:
 		c.addFailure(
 			fmt.Sprintf("cannot assign to: %T", node.Left),
@@ -9496,7 +9549,12 @@ func (c *GoCompiler) compilePostfixExpressionNode(node *ast.PostfixExpressionNod
 		return resolved
 	}
 
-	switch n := node.Expression.(type) {
+	expr := node.Expression
+exprSwitch:
+	switch n := expr.(type) {
+	case *ast.MacroArgumentNode:
+		expr = n.Expression
+		goto exprSwitch
 	case *ast.PublicIdentifierNode:
 		// get variable value
 		local := c.compileLocalVariableAccess(n.Value, c.typeOf(node))

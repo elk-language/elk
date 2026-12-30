@@ -116,6 +116,8 @@ func resolve(node ast.Node, checker types.Checker) value.Value {
 		return resolveFloat(n)
 	case *ast.MacroBoundaryNode:
 		return resolveMacroBoundary(n, checker)
+	case *ast.MacroArgumentNode:
+		return resolve(n.Expression, checker)
 	}
 
 	return value.Undefined

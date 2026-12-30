@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -20,6 +21,7 @@ type SymbolLiteralNode interface {
 }
 
 func (*InvalidNode) symbolLiteralNode()                   {}
+func (*MacroArgumentNode) symbolLiteralNode()             {}
 func (*SimpleSymbolLiteralNode) symbolLiteralNode()       {}
 func (*InterpolatedSymbolLiteralNode) symbolLiteralNode() {}
 
@@ -29,11 +31,17 @@ type SimpleSymbolLiteralNode struct {
 	Content string
 }
 
-func (n *SimpleSymbolLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &SimpleSymbolLiteralNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Content:       n.Content,
-	}
+func (n *SimpleSymbolLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &SimpleSymbolLiteralNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Content:       n.Content,
+			}
+		},
+	)
 }
 
 func (n *SimpleSymbolLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -120,11 +128,17 @@ type InterpolatedSymbolLiteralNode struct {
 	Content *InterpolatedStringLiteralNode
 }
 
-func (n *InterpolatedSymbolLiteralNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &InterpolatedSymbolLiteralNode{
-		NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Content:  n.Content.splice(loc, args, unquote).(*InterpolatedStringLiteralNode),
-	}
+func (n *InterpolatedSymbolLiteralNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &InterpolatedSymbolLiteralNode{
+				NodeBase: NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Content:  n.Content.splice(loc, args, newFlags).(*InterpolatedStringLiteralNode),
+			}
+		},
+	)
 }
 
 func (n *InterpolatedSymbolLiteralNode) MacroType(env *types.GlobalEnvironment) types.Type {

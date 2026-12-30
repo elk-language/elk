@@ -1,6 +1,7 @@
 package checker
 
 import (
+	"context"
 	"slices"
 
 	"github.com/elk-language/elk/compiler"
@@ -88,15 +89,19 @@ func (c *Checker) DumpVariablesForREPL(sourceName string, loc *position.Location
 	return compiler.Bytecode(), diagnostics
 }
 
-func NewBreakpointChecker(context *compiler.BytecodeBreakpointContext) *Checker {
-	checkerContext := context.TypecheckerContext.(*BreakpointContext)
+func NewBreakpointChecker(ctx *compiler.BytecodeBreakpointContext) *Checker {
+	checkerContext := ctx.TypecheckerContext.(*BreakpointContext)
+	diagnostics := diagnostic.NewSyncDiagnosticList()
+	globalData := NewGlobalData(NewDefaultASTCache())
 	c := &Checker{
-		Filename:             context.Location.FilePath,
+		Ctx:                  context.Background(),
+		Filename:             ctx.Location.FilePath,
 		selfType:             checkerContext.selfType,
 		returnType:           types.Void{},
 		throwType:            types.Any{},
 		mode:                 methodMode,
-		Errors:               new(diagnostic.SyncDiagnosticList),
+		globalDiagnostics:    diagnostics,
+		currentDiagnostics:   diagnostics,
 		localEnvs:            deepCloneLocalEnvsForBreakpoint(checkerContext.localEnvs),
 		constantScopes:       slices.Clone(checkerContext.constantScopes),
 		methodScopes:         slices.Clone(checkerContext.methodScopes),
@@ -104,13 +109,13 @@ func NewBreakpointChecker(context *compiler.BytecodeBreakpointContext) *Checker 
 		constantChecks:       newConstantDefinitionChecks(),
 		signatureChecks:      ds.NewOrderedMap[string, *[]signatureCheckEntry](),
 		methodCache:          concurrent.NewSlice[*types.Method](),
-		ASTCache:             concurrent.NewMap[string, *ast.ProgramNode](),
+		GlobalData:           globalData,
 		macroEnv:             checkerContext.macroEnv,
 		runtimeEnv:           checkerContext.runtimeEnv,
 		threadPool:           vm.DefaultThreadPool,
 	}
 
-	c.compiler = compiler.CreateBreakpointCompiler(c, context, c.Errors)
+	c.compiler = compiler.CreateBreakpointCompiler(c, ctx, c.currentDiagnostics)
 
 	return c
 }

@@ -92,7 +92,7 @@ func (m *OrderedMap[K, V]) All() iter.Seq2[K, V] {
 		m.Lock()
 		defer m.Unlock()
 
-		for key, val := range m.All() {
+		for key, val := range m.Map.All() {
 			if !yield(key, val) {
 				return
 			}
@@ -107,7 +107,7 @@ func (m *OrderedMap[K, V]) Keys() iter.Seq[K] {
 		m.Lock()
 		defer m.Unlock()
 
-		for key := range m.Keys() {
+		for key := range m.Map.Keys() {
 			if !yield(key) {
 				return
 			}
@@ -122,7 +122,7 @@ func (m *OrderedMap[K, V]) Values() iter.Seq[V] {
 		m.Lock()
 		defer m.Unlock()
 
-		for val := range m.Values() {
+		for val := range m.Map.Values() {
 			if !yield(val) {
 				return
 			}

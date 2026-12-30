@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value"
@@ -18,6 +19,7 @@ type InstanceVariableNode interface {
 }
 
 func (*InvalidNode) ivarNode()                {}
+func (*MacroArgumentNode) ivarNode()          {}
 func (*PublicInstanceVariableNode) ivarNode() {}
 func (*UnquoteNode) ivarNode()                {}
 
@@ -27,11 +29,17 @@ type PublicInstanceVariableNode struct {
 	Value string
 }
 
-func (n *PublicInstanceVariableNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &PublicInstanceVariableNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Value:         n.Value,
-	}
+func (n *PublicInstanceVariableNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &PublicInstanceVariableNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Value:         n.Value,
+			}
+		},
+	)
 }
 
 func (n *PublicInstanceVariableNode) MacroType(env *types.GlobalEnvironment) types.Type {

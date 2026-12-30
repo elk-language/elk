@@ -58,7 +58,7 @@ func New(sourceName string, source string) *Parser {
 
 // Parse the given source code and return an Abstract Syntax Tree.
 // Main entry point to the parser.
-func Parse(sourceName string, source string) (*ast.ProgramNode, diagnostic.DiagnosticList) {
+func Parse(sourceName string, source string) *ast.ProgramNode {
 	return New(sourceName, source).Parse()
 }
 
@@ -108,13 +108,15 @@ func (p *Parser) ShouldIndent() bool {
 }
 
 // Start the parsing process from the top.
-func (p *Parser) Parse() (*ast.ProgramNode, diagnostic.DiagnosticList) {
+func (p *Parser) Parse() *ast.ProgramNode {
 	p.reset()
 
 	p.advance() // populate thirdLookahead
 	p.advance() // populate secondLookahead
 	p.advance() // populate lookahead
-	return p.program(), p.diagnostics
+	node := p.program()
+	node.Diagnostics.DiagnosticList = p.diagnostics
+	return node
 }
 
 func (p *Parser) reset() {
@@ -917,6 +919,12 @@ func (p *Parser) keyValueExpression() ast.ExpressionNode {
 
 // formalParameter = identifier [":" typeAnnotationWithoutUnionAndVoid] ["=" expressionWithoutModifier]
 func (p *Parser) formalParameter() ast.ParameterNode {
+	var docComment string
+	if tok, ok := p.matchOk(token.DOC_COMMENT); ok {
+		docComment = tok.Value
+		p.swallowNewlines()
+	}
+
 	var init ast.ExpressionNode
 	var typ ast.TypeNode
 
@@ -969,17 +977,27 @@ func (p *Parser) formalParameter() ast.ParameterNode {
 		location = location.Join(init.Location())
 	}
 
-	return ast.NewFormalParameterNode(
+	param := ast.NewFormalParameterNode(
 		location,
 		name,
 		typ,
 		init,
 		kind,
 	)
+	if docComment != "" {
+		param.SetDocComment(docComment)
+	}
+	return param
 }
 
 // formalParameter = ["*" | "**"] identifier [":" typeAnnotationWithoutVoid] ["=" expressionWithoutModifier]
 func (p *Parser) methodParameter() ast.ParameterNode {
+	var docComment string
+	if tok, ok := p.matchOk(token.DOC_COMMENT); ok {
+		docComment = tok.Value
+		p.swallowNewlines()
+	}
+
 	var init ast.ExpressionNode
 	var typ ast.TypeNode
 
@@ -1037,7 +1055,7 @@ func (p *Parser) methodParameter() ast.ParameterNode {
 		}
 	}
 
-	return ast.NewMethodParameterNode(
+	param := ast.NewMethodParameterNode(
 		location,
 		name,
 		setIvar,
@@ -1045,6 +1063,10 @@ func (p *Parser) methodParameter() ast.ParameterNode {
 		init,
 		kind,
 	)
+	if docComment != "" {
+		param.SetDocComment(docComment)
+	}
+	return param
 }
 
 // parameterList = parameter ("," parameter)*
@@ -1137,6 +1159,12 @@ func (p *Parser) methodParameterList(stopTokens ...token.Type) []ast.ParameterNo
 
 // signatureParameter = ["*" | "**"] identifier ["?"] [":" typeAnnotation]
 func (p *Parser) signatureParameter() ast.ParameterNode {
+	var docComment string
+	if tok, ok := p.matchOk(token.DOC_COMMENT); ok {
+		docComment = tok.Value
+		p.swallowNewlines()
+	}
+
 	var typ ast.TypeNode
 	var opt bool
 
@@ -1189,13 +1217,17 @@ func (p *Parser) signatureParameter() ast.ParameterNode {
 		location = location.Join(typ.Location())
 	}
 
-	return ast.NewSignatureParameterNode(
+	param := ast.NewSignatureParameterNode(
 		location,
 		name,
 		typ,
 		opt,
 		kind,
 	)
+	if docComment != "" {
+		param.SetDocComment(docComment)
+	}
+	return param
 }
 
 // signatureParameterList = signatureParameter ("," signatureParameter)*

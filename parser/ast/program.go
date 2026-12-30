@@ -2,10 +2,13 @@ package ast
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
+	"github.com/elk-language/elk/position/diagnostic"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value"
 )
@@ -37,21 +40,29 @@ type ProgramNode struct {
 	TypedNodeBase
 	Body        []StatementNode
 	ImportPaths []string
+	Diagnostics *diagnostic.SyncDiagnosticList
 	LSPData     LSPData
 	State       ProgramState
 	HasDefer    bool
 	IsBuiltin   bool
 }
 
-func (n *ProgramNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &ProgramNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Body:          SpliceSlice(n.Body, loc, args, unquote),
-		ImportPaths:   n.ImportPaths,
-		HasDefer:      n.HasDefer,
-		IsBuiltin:     n.IsBuiltin,
-		State:         n.State,
-	}
+func (n *ProgramNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &ProgramNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Body:          SpliceSlice(n.Body, loc, args, newFlags),
+				ImportPaths:   slices.Clone(n.ImportPaths),
+				Diagnostics:   n.Diagnostics.Copy(),
+				HasDefer:      n.HasDefer,
+				IsBuiltin:     n.IsBuiltin,
+				State:         n.State,
+			}
+		},
+	)
 }
 
 func (n *ProgramNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -181,6 +192,7 @@ func (p *ProgramNode) Error() string {
 func NewProgramNode(loc *position.Location, body []StatementNode) *ProgramNode {
 	return &ProgramNode{
 		TypedNodeBase: TypedNodeBase{loc: loc},
+		Diagnostics:   diagnostic.NewSyncDiagnosticList(),
 		Body:          body,
 	}
 }

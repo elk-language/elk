@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -18,12 +19,18 @@ type ConstantAsNode struct {
 	AsName   string
 }
 
-func (n *ConstantAsNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &ConstantAsNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Constant:      n.Constant.splice(loc, args, unquote).(ComplexConstantNode),
-		AsName:        n.AsName,
-	}
+func (n *ConstantAsNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &ConstantAsNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Constant:      n.Constant.splice(loc, args, newFlags).(ComplexConstantNode),
+				AsName:        n.AsName,
+			}
+		},
+	)
 }
 
 func (n *ConstantAsNode) MacroType(env *types.GlobalEnvironment) types.Type {

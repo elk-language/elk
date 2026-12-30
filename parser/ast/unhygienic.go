@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
 	"github.com/elk-language/elk/value"
@@ -15,11 +16,17 @@ type UnhygienicNode struct {
 	Node Node
 }
 
-func (n *UnhygienicNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &UnhygienicNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Node:          n.Node.splice(loc, args, unquote),
-	}
+func (n *UnhygienicNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &UnhygienicNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Node:          n.Node.splice(loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *UnhygienicNode) MacroType(env *types.GlobalEnvironment) types.Type {

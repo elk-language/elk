@@ -37,34 +37,40 @@ type MethodDefinitionNode struct {
 	Flags          bitfield.BitField8
 }
 
-func (n *MethodDefinitionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	name := n.Name.splice(loc, args, unquote).(IdentifierNode)
-	typeParams := SpliceSlice(n.TypeParameters, loc, args, unquote)
-	params := SpliceSlice(n.Parameters, loc, args, unquote)
+func (n *MethodDefinitionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			name := n.Name.splice(loc, args, newFlags).(IdentifierNode)
+			typeParams := SpliceSlice(n.TypeParameters, loc, args, newFlags)
+			params := SpliceSlice(n.Parameters, loc, args, newFlags)
 
-	var returnType TypeNode
-	if n.ReturnType != nil {
-		returnType = n.ReturnType.splice(loc, args, unquote).(TypeNode)
-	}
+			var returnType TypeNode
+			if n.ReturnType != nil {
+				returnType = n.ReturnType.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	var throwType TypeNode
-	if n.ThrowType != nil {
-		throwType = n.ThrowType.splice(loc, args, unquote).(TypeNode)
-	}
+			var throwType TypeNode
+			if n.ThrowType != nil {
+				throwType = n.ThrowType.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	body := SpliceSlice(n.Body, loc, args, unquote)
+			body := SpliceSlice(n.Body, loc, args, newFlags)
 
-	return &MethodDefinitionNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		Name:                   name,
-		TypeParameters:         typeParams,
-		Parameters:             params,
-		ReturnType:             returnType,
-		ThrowType:              throwType,
-		Body:                   body,
-		Flags:                  n.Flags,
-	}
+			return &MethodDefinitionNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				Name:                   name,
+				TypeParameters:         typeParams,
+				Parameters:             params,
+				ReturnType:             returnType,
+				ThrowType:              throwType,
+				Body:                   body,
+				Flags:                  n.Flags,
+			}
+		},
+	)
 }
 
 func (n *MethodDefinitionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -593,24 +599,30 @@ func (m *InitDefinitionNode) SetSealed() {
 	m.Flags.SetFlag(METHOD_SEALED_FLAG)
 }
 
-func (n *InitDefinitionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	params := SpliceSlice(n.Parameters, loc, args, unquote)
+func (n *InitDefinitionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			params := SpliceSlice(n.Parameters, loc, args, newFlags)
 
-	var throwType TypeNode
-	if n.ThrowType != nil {
-		throwType = n.ThrowType.splice(loc, args, unquote).(TypeNode)
-	}
+			var throwType TypeNode
+			if n.ThrowType != nil {
+				throwType = n.ThrowType.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	body := SpliceSlice(n.Body, loc, args, unquote)
+			body := SpliceSlice(n.Body, loc, args, newFlags)
 
-	return &InitDefinitionNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		Parameters:             params,
-		ThrowType:              throwType,
-		Body:                   body,
-		Flags:                  n.Flags,
-	}
+			return &InitDefinitionNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				Parameters:             params,
+				ThrowType:              throwType,
+				Body:                   body,
+				Flags:                  n.Flags,
+			}
+		},
+	)
 }
 
 func (n *InitDefinitionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -890,30 +902,36 @@ type MethodSignatureDefinitionNode struct {
 	ThrowType      TypeNode
 }
 
-func (n *MethodSignatureDefinitionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	name := n.Name.splice(loc, args, unquote).(IdentifierNode)
-	typeParams := SpliceSlice(n.TypeParameters, loc, args, unquote)
-	params := SpliceSlice(n.Parameters, loc, args, unquote)
+func (n *MethodSignatureDefinitionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			name := n.Name.splice(loc, args, newFlags).(IdentifierNode)
+			typeParams := SpliceSlice(n.TypeParameters, loc, args, newFlags)
+			params := SpliceSlice(n.Parameters, loc, args, newFlags)
 
-	var returnType TypeNode
-	if n.ReturnType != nil {
-		returnType = n.ReturnType.splice(loc, args, unquote).(TypeNode)
-	}
+			var returnType TypeNode
+			if n.ReturnType != nil {
+				returnType = n.ReturnType.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	var throwType TypeNode
-	if n.ThrowType != nil {
-		throwType = n.ThrowType.splice(loc, args, unquote).(TypeNode)
-	}
+			var throwType TypeNode
+			if n.ThrowType != nil {
+				throwType = n.ThrowType.splice(loc, args, newFlags).(TypeNode)
+			}
 
-	return &MethodSignatureDefinitionNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		Name:                   name,
-		TypeParameters:         typeParams,
-		Parameters:             params,
-		ReturnType:             returnType,
-		ThrowType:              throwType,
-	}
+			return &MethodSignatureDefinitionNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				Name:                   name,
+				TypeParameters:         typeParams,
+				Parameters:             params,
+				ReturnType:             returnType,
+				ThrowType:              throwType,
+			}
+		},
+	)
 }
 
 func (n *MethodSignatureDefinitionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -1245,12 +1263,18 @@ type AliasDeclarationEntry struct {
 	OldName IdentifierNode
 }
 
-func (n *AliasDeclarationEntry) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &AliasDeclarationEntry{
-		NodeBase: n.NodeBase,
-		NewName:  n.NewName.splice(loc, args, unquote).(IdentifierNode),
-		OldName:  n.OldName.splice(loc, args, unquote).(IdentifierNode),
-	}
+func (n *AliasDeclarationEntry) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &AliasDeclarationEntry{
+				NodeBase: n.NodeBase,
+				NewName:  n.NewName.splice(loc, args, newFlags).(IdentifierNode),
+				OldName:  n.OldName.splice(loc, args, newFlags).(IdentifierNode),
+			}
+		},
+	)
 }
 
 func (n *AliasDeclarationEntry) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -1384,11 +1408,17 @@ type AliasDeclarationNode struct {
 	Entries []*AliasDeclarationEntry
 }
 
-func (n *AliasDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &AliasDeclarationNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Entries:       SpliceSlice(n.Entries, loc, args, unquote),
-	}
+func (n *AliasDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &AliasDeclarationNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Entries:       SpliceSlice(n.Entries, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *AliasDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -1541,13 +1571,19 @@ type GetterDeclarationNode struct {
 	Entries []ParameterNode
 }
 
-func (n *GetterDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &GetterDeclarationNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		Entries:                SpliceSlice(n.Entries, loc, args, unquote),
-		Flags:                  n.Flags,
-	}
+func (n *GetterDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &GetterDeclarationNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				Entries:                SpliceSlice(n.Entries, loc, args, newFlags),
+				Flags:                  n.Flags,
+			}
+		},
+	)
 }
 
 func (n *GetterDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -1737,12 +1773,18 @@ type SetterDeclarationNode struct {
 	Entries []ParameterNode
 }
 
-func (n *SetterDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &SetterDeclarationNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		Entries:                SpliceSlice(n.Entries, loc, args, unquote),
-	}
+func (n *SetterDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &SetterDeclarationNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				Entries:                SpliceSlice(n.Entries, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *SetterDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -1903,13 +1945,19 @@ type AttrDeclarationNode struct {
 	Flags   bitfield.BitField8
 }
 
-func (n *AttrDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &AttrDeclarationNode{
-		TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		DocCommentableNodeBase: n.DocCommentableNodeBase,
-		Entries:                SpliceSlice(n.Entries, loc, args, unquote),
-		Flags:                  n.Flags,
-	}
+func (n *AttrDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &AttrDeclarationNode{
+				TypedNodeBase:          TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				DocCommentableNodeBase: n.DocCommentableNodeBase,
+				Entries:                SpliceSlice(n.Entries, loc, args, newFlags),
+				Flags:                  n.Flags,
+			}
+		},
+	)
 }
 
 func (n *AttrDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {

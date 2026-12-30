@@ -2,6 +2,7 @@
 package checker
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"iter"
@@ -38,8 +39,9 @@ import (
 
 // Check the types of Elk source code ang generate bytecode
 func CheckSource(sourceName string, source string, globalEnv *types.GlobalEnvironment, flags bitfield.BitField32, threadPool *vm.ThreadPool) (*vm.BytecodeFunction, diagnostic.DiagnosticList) {
-	ast, err := parser.Parse(sourceName, source)
-	if err != nil {
+	ast := parser.Parse(sourceName, source)
+	err := ast.Diagnostics.DiagnosticList
+	if len(err) > 0 {
 		return nil, err
 	}
 
@@ -48,8 +50,9 @@ func CheckSource(sourceName string, source string, globalEnv *types.GlobalEnviro
 
 // Check the types of Elk source code and generate Go source
 func CheckSourceNative(sourceName string, source string, globalEnv *types.GlobalEnvironment, flags bitfield.BitField32, output io.Writer, threadPool *vm.ThreadPool) (*compiler.GoCompiler, diagnostic.DiagnosticList) {
-	ast, err := parser.Parse(sourceName, source)
-	if err != nil {
+	ast := parser.Parse(sourceName, source)
+	err := ast.Diagnostics.DiagnosticList
+	if len(err) > 0 {
 		return nil, err
 	}
 
@@ -61,9 +64,9 @@ func CheckAST(sourceName string, ast *ast.ProgramNode, globalEnv *types.GlobalEn
 	checker := newChecker(sourceName, globalEnv, flags, nil, threadPool, false)
 	cmp := checker.CheckProgram(ast)
 	if cmp == nil {
-		return nil, checker.Errors.DiagnosticList
+		return nil, checker.AllDiagnostics()
 	}
-	return cmp.Bytecode(), checker.Errors.DiagnosticList
+	return cmp.Bytecode(), checker.AllDiagnostics()
 }
 
 // Check the types of an Elk AST and generate Go source
@@ -71,30 +74,30 @@ func CheckASTNative(sourceName string, ast *ast.ProgramNode, globalEnv *types.Gl
 	checker := newChecker(sourceName, globalEnv, bitfield.BitField32FromBitFlag(flags.ToBitFlag()|GoCompilerFlag), output, threadPool, false)
 	cmp := checker.CheckProgram(ast)
 	if cmp == nil {
-		return nil, checker.Errors.DiagnosticList
+		return nil, checker.AllDiagnostics()
 	}
 
-	return cmp.(*compiler.GoCompiler), checker.Errors.DiagnosticList
+	return cmp.(*compiler.GoCompiler), checker.AllDiagnostics()
 }
 
 // Check the types of an Elk file and generate bytecode
 func CheckFile(fileName string, globalEnv *types.GlobalEnvironment, flags bitfield.BitField32, threadPool *vm.ThreadPool) (*vm.BytecodeFunction, diagnostic.DiagnosticList) {
 	checker := newChecker(fileName, globalEnv, flags, nil, threadPool, false)
-	cmp := checker.checkFile(fileName)
+	cmp := checker.CheckFile(fileName)
 	if cmp == nil {
-		return nil, checker.Errors.DiagnosticList
+		return nil, checker.AllDiagnostics()
 	}
-	return cmp.Bytecode(), checker.Errors.DiagnosticList
+	return cmp.Bytecode(), checker.AllDiagnostics()
 }
 
 // Check the types of an Elk file and generate Go source
 func CheckFileNative(fileName string, globalEnv *types.GlobalEnvironment, flags bitfield.BitField32, output io.Writer, threadPool *vm.ThreadPool) (*compiler.GoCompiler, diagnostic.DiagnosticList) {
 	checker := newChecker(fileName, globalEnv, bitfield.BitField32FromBitFlag(GoCompilerFlag|flags.ToBitFlag()), output, threadPool, false)
-	cmp := checker.checkFile(fileName)
+	cmp := checker.CheckFile(fileName)
 	if cmp == nil {
-		return nil, checker.Errors.DiagnosticList
+		return nil, checker.AllDiagnostics()
 	}
-	return cmp.(*compiler.GoCompiler), checker.Errors.DiagnosticList
+	return cmp.(*compiler.GoCompiler), checker.AllDiagnostics()
 }
 
 func I(typ types.Type) string {
@@ -134,7 +137,8 @@ const (
 	HeaderFlag    bitfield.BitFlag32 = 1 << iota // whether the currently checked file is an Elk header file `.elh`
 	TestSuiteFlag                                // the checked code is part of a test suite
 	TestFileFlag                                 // the checked code is a test file
-	LSPFlag                                      // gather additional data for the LSP
+	LSPFlag                                      // the typechecker is used by an LSP
+	LSPDataFlag                                  // gather additional data for the LSP
 	GoCompilerFlag
 	BuiltinImportsProcessedFlag // indicates that builtin imports do not need to be processed
 	MeasureTimeFlag
@@ -142,12 +146,16 @@ const (
 	inferClosureThrowTypeFlag
 	generatorFlag
 	unhygienicFlag
+	inExpandedMacroFlag      // the checker is checking nodes inside an expanded macro
+	inMacroArgumentFlag      // the checker is checking nodes inside a macro argument
 	conditionFlag            // checked expression is a part of an if/unless condition
 	definedMacrosFlag        // indicates that the typechecker has defined some macros
 	replFlag                 // indicates the typechecker should check and compiler code incrementally (REPL)
 	replAutocompleteFlag     // indicates the typechecker is used for autocomplete in the REPL
 	hasDeferFlag             // indicates that defer is used in the current context eg. a function
 	readonlyTypecheckingFlag // indicates that no state of the typechecker should be modified during typechecking
+	ignoreFailureFlag        // dont change the state of the typechecker to failure on fail diagnostics
+	LSPRecheckFlag           // LSP rechecks the file after a change
 )
 
 type phase uint8
@@ -162,10 +170,12 @@ const (
 
 // Holds the state of the type checking process
 type Checker struct {
-	Filename                   string                                    // name of the current source file
-	Errors                     *diagnostic.SyncDiagnosticList            // list of typechecking errors
-	ASTCache                   *concurrent.Map[string, *ast.ProgramNode] // stores the ASTs of parsed source code files
+	*GlobalData
+	Filename                   string // name of the current source file
 	LSPData                    *LSPData
+	Ctx                        context.Context
+	globalDiagnostics          *diagnostic.SyncDiagnosticList // initial, global typechecking error list
+	currentDiagnostics         *diagnostic.SyncDiagnosticList // list of typechecking errors for the current file
 	runtimeEnv                 *types.GlobalEnvironment
 	macroEnv                   *types.GlobalEnvironment
 	returnType                 types.Type
@@ -203,24 +213,28 @@ type Checker struct {
 
 // Instantiate a new Checker instance.
 func newChecker(filename string, globalEnv *types.GlobalEnvironment, flags bitfield.BitField32, output io.Writer, threadPool *vm.ThreadPool, macro bool) *Checker {
+	diagnostics := diagnostic.NewSyncDiagnosticList()
+	globalData := NewGlobalData(NewDefaultASTCache())
 	c := &Checker{
-		Filename:   filename,
-		returnType: types.Void{},
-		throwType:  types.Never{},
-		mode:       topLevelMode,
-		Errors:     new(diagnostic.SyncDiagnosticList),
+		Filename:           filename,
+		returnType:         types.Void{},
+		throwType:          types.Never{},
+		mode:               topLevelMode,
+		globalDiagnostics:  diagnostics,
+		currentDiagnostics: diagnostics,
 		localEnvs: []*localEnvironment{
 			newLocalEnvironment(nil, defaultLocalEnvType, nil),
 		},
 		typeDefinitionChecks: newTypeDefinitionChecks(),
 		constantChecks:       newConstantDefinitionChecks(),
-		ASTCache:             concurrent.NewMap[string, *ast.ProgramNode](),
+		GlobalData:           globalData,
 		signatureChecks:      ds.NewOrderedMap[string, *[]signatureCheckEntry](),
 		methodCache:          concurrent.NewSlice[*types.Method](),
 		extensions:           concurrent.NewSlice[*ext.Extension](),
 		output:               output,
 		threadPool:           threadPool,
 		flags:                flags,
+		Ctx:                  context.Background(),
 	}
 	if threadPool == nil {
 		c.threadPool = vm.DefaultThreadPool
@@ -253,6 +267,32 @@ func NewWithFlags(flags bitfield.BitField32) *Checker {
 
 func NewMacroChecker() *Checker {
 	return newChecker("", nil, bitfield.BitField32{}, nil, vm.DefaultThreadPool, true)
+}
+
+// Checks whether any failures have been reported
+func (c *Checker) IsFailure() bool {
+	return c.state.Get() == FailureState
+}
+
+// Creates a list of diagnostics from all analysed files
+func (c *Checker) AllDiagnostics() diagnostic.DiagnosticList {
+	var list diagnostic.DiagnosticList
+
+	for _, diagnostic := range c.globalDiagnostics.DiagnosticList {
+		list = append(list, diagnostic)
+	}
+
+	for _, node := range c.ASTCache.AllASTs() {
+		if node.Diagnostics == nil {
+			continue
+		}
+
+		for _, diagnostic := range node.Diagnostics.DiagnosticList {
+			list = append(list, diagnostic)
+		}
+	}
+
+	return list
 }
 
 func (c *Checker) SelfType() types.Type {
@@ -299,6 +339,18 @@ func (c *Checker) SetREPL(val bool) {
 	}
 }
 
+func (c *Checker) IsLSPRecheck() bool {
+	return c.flags.HasFlag(LSPRecheckFlag)
+}
+
+func (c *Checker) SetLSPRecheck(val bool) {
+	if val {
+		c.flags.SetFlag(LSPRecheckFlag)
+	} else {
+		c.flags.UnsetFlag(LSPRecheckFlag)
+	}
+}
+
 func (c *Checker) IsLSP() bool {
 	return c.flags.HasFlag(LSPFlag)
 }
@@ -308,6 +360,18 @@ func (c *Checker) SetLSP(val bool) {
 		c.flags.SetFlag(LSPFlag)
 	} else {
 		c.flags.UnsetFlag(LSPFlag)
+	}
+}
+
+func (c *Checker) HasLSPData() bool {
+	return c.flags.HasFlag(LSPDataFlag)
+}
+
+func (c *Checker) SetHasLSPData(val bool) {
+	if val {
+		c.flags.SetFlag(LSPDataFlag)
+	} else {
+		c.flags.UnsetFlag(LSPDataFlag)
 	}
 }
 
@@ -332,6 +396,18 @@ func (c *Checker) SetBuiltinImportsProcessed(val bool) {
 		c.flags.SetFlag(BuiltinImportsProcessedFlag)
 	} else {
 		c.flags.UnsetFlag(BuiltinImportsProcessedFlag)
+	}
+}
+
+func (c *Checker) ignoresFailure() bool {
+	return c.flags.HasFlag(ignoreFailureFlag)
+}
+
+func (c *Checker) setIgnoresFailure(val bool) {
+	if val {
+		c.flags.SetFlag(ignoreFailureFlag)
+	} else {
+		c.flags.UnsetFlag(ignoreFailureFlag)
 	}
 }
 
@@ -429,8 +505,9 @@ func (c *Checker) setInferClosureThrowType(val bool) {
 
 // Used in the REPL to typecheck and compile the input
 func (c *Checker) CheckSourceREPL(sourceName string, source string, prepend []ast.StatementNode) (compiler.Compiler, diagnostic.DiagnosticList) {
-	ast, err := parser.Parse(sourceName, source)
-	if err != nil {
+	ast := parser.Parse(sourceName, source)
+	err := ast.Diagnostics.DiagnosticList
+	if len(err) > 0 {
 		return nil, err
 	}
 	if len(prepend) > 0 {
@@ -442,7 +519,7 @@ func (c *Checker) CheckSourceREPL(sourceName string, source string, prepend []as
 
 // Used in the REPL to typecheck the input for autocomplete
 func (c *Checker) CheckSourceREPLAutocomplete(sourceName string, source string, prepend []ast.StatementNode) (*ast.ProgramNode, *ast.ProgramNode) {
-	parsedNode, _ := parser.Parse(sourceName, source)
+	parsedNode := parser.Parse(sourceName, source)
 
 	checkedNode := ast.DeepCopyGeneric(parsedNode)
 	if len(prepend) > 0 {
@@ -453,10 +530,18 @@ func (c *Checker) CheckSourceREPLAutocomplete(sourceName string, source string, 
 	return parsedNode, checkedNode
 }
 
+func (c *Checker) AddAST(sourceName string, node *ast.ProgramNode) {
+	if node.Diagnostics.IsFailure() {
+		c.state.Set(FailureState)
+	}
+
+	c.ASTCache.SetAST(sourceName, node)
+}
+
 // Used in the REPL to typecheck and compile the input
 func (c *Checker) CheckProgramREPL(sourceName string, node *ast.ProgramNode) (compiler.Compiler, diagnostic.DiagnosticList) {
 	node.LSPData = NewLSPData()
-	c.ASTCache.Set(sourceName, node)
+	c.AddAST(sourceName, node)
 
 	// copy the global environment (classes, modules, mixins, methods, constants etc)
 	// to restore it in case of errors
@@ -466,15 +551,18 @@ func (c *Checker) CheckProgramREPL(sourceName string, node *ast.ProgramNode) (co
 	methodScopesCopy := c.deepCopyMethodScopes(c.runtimeEnv, envCopy)
 	c.methodScopesCopyCache = nil
 	c.constantScopesCopyCache = nil
+	prevDiagnostics := c.currentDiagnostics
 
 	c.Filename = sourceName
+	c.currentDiagnostics = node.Diagnostics
 	c.methodBodyChecks = nil
 	c.macroChecks = nil
 	c.signatureChecks = ds.NewOrderedMap[string, *[]signatureCheckEntry]()
 	c.setDefinedMacros(false)
 	compiler := c.CheckProgram(node)
+	c.currentDiagnostics = prevDiagnostics
 
-	if c.Errors.IsFailure() {
+	if c.IsFailure() {
 		// restore the previous global environment if the code
 		// did not compile
 		c.setRuntimeGlobalEnv(envCopy)
@@ -484,21 +572,22 @@ func (c *Checker) CheckProgramREPL(sourceName string, node *ast.ProgramNode) (co
 	}
 
 	if compiler == nil {
-		return nil, c.Errors.DiagnosticList
+		return nil, c.AllDiagnostics()
 	}
-	return compiler, c.Errors.DiagnosticList
+	return compiler, c.AllDiagnostics()
 }
 
 // Used in the REPL to typecheck the input for autocomplete
 func (c *Checker) CheckProgramREPLAutocomplete(sourceName string, node *ast.ProgramNode) diagnostic.DiagnosticList {
 	c.SetREPLAutocomplete(true)
 	node.LSPData = NewLSPData()
-	c.ASTCache.Set(sourceName, node)
+	c.AddAST(sourceName, node)
 
 	origEnv := c.runtimeEnv
 	origLocalEnv := c.localEnvs
 	origConstantScopes := c.constantScopes
 	origMethodScopes := c.methodScopes
+	origDiagnostics := c.currentDiagnostics
 
 	// copy the global environment (classes, modules, mixins, methods, constants etc)
 	// to restore it in case of errors
@@ -515,6 +604,7 @@ func (c *Checker) CheckProgramREPLAutocomplete(sourceName string, node *ast.Prog
 	c.methodScopes = methodScopesCopy
 
 	c.Filename = sourceName
+	c.currentDiagnostics = node.Diagnostics
 	c.methodBodyChecks = nil
 	c.macroChecks = nil
 	c.signatureChecks = ds.NewOrderedMap[string, *[]signatureCheckEntry]()
@@ -526,12 +616,13 @@ func (c *Checker) CheckProgramREPLAutocomplete(sourceName string, node *ast.Prog
 	c.localEnvs = origLocalEnv
 	c.constantScopes = origConstantScopes
 	c.methodScopes = origMethodScopes
+	c.currentDiagnostics = origDiagnostics
 	c.methodScopesCopyCache = nil
 	c.constantScopesCopyCache = nil
 
 	c.SetREPLAutocomplete(false)
 
-	return c.Errors.DiagnosticList
+	return c.AllDiagnostics()
 }
 
 // Used in the REPL to typecheck and compile the input to bytecode
@@ -557,7 +648,8 @@ func (c *Checker) CheckSourceREPLNative(sourceName string, source string, output
 
 // Used to typecheck and compile breakpoint code
 func (c *Checker) CheckBreakpointSource(sourceName string, source string, prepend []ast.StatementNode) (*vm.BytecodeFunction, diagnostic.DiagnosticList) {
-	ast, err := parser.Parse(sourceName, source)
+	ast := parser.Parse(sourceName, source)
+	err := ast.Diagnostics.DiagnosticList
 	if err != nil {
 		return nil, err
 	}
@@ -565,27 +657,31 @@ func (c *Checker) CheckBreakpointSource(sourceName string, source string, prepen
 		ast.Body = append(prepend, ast.Body...)
 	}
 
-	c.ASTCache.Set(sourceName, ast)
 	return c.CheckBreakpointNode(sourceName, ast)
 }
 
 func (c *Checker) CheckBreakpointNode(sourceName string, node *ast.ProgramNode) (*vm.BytecodeFunction, diagnostic.DiagnosticList) {
+	c.AddAST(sourceName, node)
+
 	// to restore it in case of errors
 	localEnvsCopy := deepCloneLocalEnvsForBreakpoint(c.localEnvs)
+	prevDiagnostics := c.currentDiagnostics
 
 	c.Filename = sourceName
+	c.currentDiagnostics = node.Diagnostics
 	c.checkBreakpointProgram(node)
 
-	if c.Errors.IsFailure() {
+	if c.IsFailure() {
 		// restore the previous local environment if the code
 		// did not compile
 		c.localEnvs = localEnvsCopy
 	}
 
+	c.currentDiagnostics = prevDiagnostics
 	comp := c.compiler.(*compiler.BytecodeCompiler)
 	fn := comp.Bytecode()
 	comp.ResetBreakpoint()
-	return fn, c.Errors.DiagnosticList
+	return fn, c.AllDiagnostics()
 }
 
 func (c *Checker) setRuntimeGlobalEnv(newEnv *types.GlobalEnvironment) {
@@ -709,6 +805,10 @@ func (c *Checker) checkBuiltinImports(node *ast.ProgramNode, wg *sync.WaitGroup)
 }
 
 func (c *Checker) populateLSPData(node *ast.ProgramNode) {
+	if node.LSPData == nil && c.IsLSP() {
+		node.LSPData = NewLSPData()
+	}
+
 	if node.LSPData != nil {
 		c.LSPData = node.LSPData.(*LSPData)
 		for _, localEnv := range c.localEnvs {
@@ -723,33 +823,135 @@ func (c *Checker) populateLSPData(node *ast.ProgramNode) {
 	}
 }
 
+func (c *Checker) ctxDone() bool {
+	select {
+	case <-c.Ctx.Done():
+		return true
+	default:
+		return false
+	}
+}
+
+func (c *Checker) RecheckFileForLSP(node *ast.ProgramNode) {
+	c.state.Set(SuccessState)
+	c.LSPData = NewLSPData()
+	c.methodBodyChecks = nil
+	c.macroChecks = nil
+	c.resetLocalEnvs()
+	c.signatureChecks = ds.NewOrderedMap[string, *[]signatureCheckEntry]()
+
+	c.phase = initPhase
+	c.populateLSPData(node)
+
+	c.LSPData.ResetHashInput()
+
+	c.recheckImportsForFile(c.Filename, node)
+	c.hoistNamespaceDefinitionsAndMacrosInFile(c.Filename, node)
+	if c.ctxDone() {
+		return
+	}
+
+	c.checkMacros()
+	c.checkTypeDefinitionsForMacros()
+	if c.ctxDone() {
+		return
+	}
+
+	c.expandTopLevelMacrosInFile(c.Filename, node)
+
+	c.checkNamespacePlaceholders()
+	c.checkTypeDefinitions()
+	if c.ctxDone() {
+		return
+	}
+
+	c.namespacesWithIvars = ds.NewOrderedMap[string, *namespaceWithIvarsData]()
+	c.hoistMethodDefinitionsInFile(c.Filename, node)
+	if c.ctxDone() {
+		return
+	}
+
+	c.phase = methodSignatureCheckPhase
+	c.checkAllSignatures()
+
+	c.checkConstantPlaceholders()
+	c.checkMethodPlaceholders()
+	if c.ctxDone() {
+		return
+	}
+
+	c.checkConstants()
+	c.checkMethodBodies()
+
+	c.checkClassesWithIvars(node.Location())
+
+	c.checkMethodsInConstants()
+	if c.ctxDone() {
+		return
+	}
+
+	c.phase = expressionPhase
+	c.checkExpressionsInFile(c.Filename, node)
+
+	if c.IsFailure() {
+		node.State = ast.FAILED_CHECK
+	}
+}
+
 func (c *Checker) CheckProgram(node *ast.ProgramNode) compiler.Compiler {
 	var wg sync.WaitGroup
 
 	c.phase = initPhase
 	c.populateLSPData(node)
 	c.checkBuiltinImports(node, &wg)
+	if c.ctxDone() {
+		return nil
+	}
 
 	// parse all files of the project concurrently
 	c.checkImportsForFile(c.Filename, node, &wg)
 	wg.Wait()
+	if c.ctxDone() {
+		return nil
+	}
+
 	c.initExtensions()
+	if c.ctxDone() {
+		return nil
+	}
 
 	c.initMacroCompiler(node.Location())
 	c.hoistNamespaceDefinitionsAndMacrosInFile(c.Filename, node)
+	if c.ctxDone() {
+		return nil
+	}
+
 	c.checkMacros()
 	c.checkTypeDefinitionsForMacros()
+	if c.ctxDone() {
+		return nil
+	}
 
 	// expand top-level macros
 	c.expandTopLevelMacrosInFile(c.Filename, node)
+	if c.ctxDone() {
+		return nil
+	}
 
 	c.checkNamespacePlaceholders()
 	c.initGlobalEnvCompiler(node.Location())
 	c.checkTypeDefinitions()
+	if c.ctxDone() {
+		return nil
+	}
 
 	c.switchToMainCompiler()
 	c.namespacesWithIvars = ds.NewOrderedMap[string, *namespaceWithIvarsData]()
 	c.hoistMethodDefinitionsInFile(c.Filename, node)
+	if c.ctxDone() {
+		return nil
+	}
+
 	c.phase = methodSignatureCheckPhase
 	c.checkAllSignatures()
 
@@ -757,17 +959,32 @@ func (c *Checker) CheckProgram(node *ast.ProgramNode) compiler.Compiler {
 	methodCompiler, offset := c.initMethodCompiler(node.Location())
 	c.checkConstantPlaceholders()
 	c.checkMethodPlaceholders()
+	if c.ctxDone() {
+		return nil
+	}
+
 	c.checkConstants()
 	c.checkMethodBodies()
+	if c.ctxDone() {
+		return nil
+	}
+
 	c.compileMethods(methodCompiler, offset, node.Location())
+	if c.ctxDone() {
+		return nil
+	}
 
 	c.checkClassesWithIvars(node.Location())
 
 	c.checkMethodsInConstants()
+	if c.ctxDone() {
+		return nil
+	}
+
 	c.phase = expressionPhase
 	c.checkExpressionsInFile(c.Filename, node)
 
-	if c.Errors.IsFailure() {
+	if c.IsFailure() {
 		node.State = ast.FAILED_CHECK
 	}
 	if !c.shouldCompile() {
@@ -787,7 +1004,7 @@ func (c *Checker) checkBreakpointProgram(node *ast.ProgramNode) compiler.Compile
 }
 
 func (c *Checker) CheckMacroExpression(node ast.ExpressionNode) *compiler.BytecodeCompiler {
-	compiler := compiler.CreateBytecodeCompiler(nil, c, node.Location(), c.Errors, c.IsREPL())
+	compiler := compiler.CreateBytecodeCompiler(nil, c, node.Location(), c.currentDiagnostics, c.IsREPL())
 	c.compiler = compiler
 
 	node = c.checkExpression(node)
@@ -805,16 +1022,16 @@ func (c *Checker) compileMethods(methodCompiler compiler.Compiler, offset int, l
 
 // Whether the typechecker should compile the checked code
 func (c *Checker) shouldCompile() bool {
-	return !c.IsHeader() && !c.IsREPLAutocomplete() && c.compiler != nil && !c.Errors.IsFailure()
+	return !c.IsHeader() && !c.IsREPLAutocomplete() && !c.IsLSP() && c.compiler != nil && !c.IsFailure()
 }
 
 func (c *Checker) shouldCompileMacro() bool {
-	return !c.IsHeader() && c.macroCompiler != nil && !c.Errors.IsFailure()
+	return !c.IsHeader() && c.macroCompiler != nil && !c.IsFailure()
 }
 
 // Create a new compiler that will define all methods
 func (c *Checker) initMethodCompiler(location *position.Location) (compiler.Compiler, int) {
-	if c.IsHeader() || c.IsREPLAutocomplete() || c.Errors.IsFailure() {
+	if c.IsLSP() || c.IsHeader() || c.IsREPLAutocomplete() || c.IsFailure() {
 		return nil, 0
 	}
 	return c.compiler.InitMethodCompiler(location)
@@ -835,24 +1052,24 @@ func (c *Checker) initMacroCompiler(location *position.Location) {
 		return
 	}
 
-	c.macroCompiler = compiler.CreateBytecodeCompiler(nil, c, location, c.Errors, c.IsREPL())
+	c.macroCompiler = compiler.CreateBytecodeCompiler(nil, c, location, c.currentDiagnostics, c.IsREPL())
 }
 
 // Create a new compiler and emit bytecode
 // that creates all classes/mixins/modules/interfaces
 func (c *Checker) initGlobalEnvCompiler(location *position.Location) {
-	if c.IsHeader() || c.IsREPLAutocomplete() {
+	if c.IsHeader() || c.IsREPLAutocomplete() || c.IsLSP() {
 		return
 	}
 
 	parent := c.compiler
 	var mainCompiler compiler.Compiler
 	if parent != nil {
-		mainCompiler = parent.CreateMainCompiler(c, location, c.Errors, c.output, c.IsREPL(), c.HasMeasureTime())
+		mainCompiler = parent.CreateMainCompiler(c, location, c.currentDiagnostics, c.output, c.IsREPL(), c.HasMeasureTime())
 	} else if c.flags.HasFlag(GoCompilerFlag) {
-		mainCompiler = compiler.CreateGoCompiler(nil, c, location, c.Errors, c.output, c.HasMeasureTime(), c.InTestSuite())
+		mainCompiler = compiler.CreateGoCompiler(nil, c, location, c.currentDiagnostics, c.output, c.HasMeasureTime(), c.InTestSuite())
 	} else {
-		mainCompiler = compiler.CreateBytecodeCompiler(nil, c, location, c.Errors, c.IsREPL())
+		mainCompiler = compiler.CreateBytecodeCompiler(nil, c, location, c.currentDiagnostics, c.IsREPL())
 	}
 	mainCompiler.InitMainCompiler(c.extensions.Slice)
 	c.compiler = mainCompiler.InitGlobalEnv()
@@ -897,8 +1114,10 @@ func (c *Checker) checkClassesWithIvars(loc *position.Location) {
 	c.namespacesWithIvars = nil
 }
 
-func (c *Checker) checkFile(filename string) compiler.Compiler {
-	bytes, err := os.ReadFile(filename)
+func (c *Checker) CheckFile(filename string) compiler.Compiler {
+	c.state.Set(SuccessState)
+	c.Filename = filename
+	node, new, err := c.ASTCache.GetASTParse(filename)
 	if err != nil {
 		c.addFailure(
 			fmt.Sprintf(
@@ -909,14 +1128,11 @@ func (c *Checker) checkFile(filename string) compiler.Compiler {
 		)
 	}
 
-	source := string(bytes)
-	ast, errList := parser.Parse(filename, source)
-	if errList != nil {
-		c.Errors.DiagnosticList.Append(errList...)
-		return nil
+	if c.HasLSPData() && new {
+		node.LSPData = NewLSPData()
 	}
 
-	return c.CheckProgram(ast)
+	return c.CheckProgram(node)
 }
 
 func (c *Checker) setIsHeaderForPath(filePath string) {
@@ -934,24 +1150,33 @@ func (c *Checker) setIsHeaderForPath(filePath string) {
 // are collected to a buffer and will be typechecked in a separate stage once all
 // types of the project have been registered.
 func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node *ast.ProgramNode) {
+	if c.ctxDone() {
+		return
+	}
+
 	node.State = ast.CHECKING_NAMESPACES
-	for _, importPath := range node.ImportPaths {
-		importedAst, ok := c.ASTCache.GetUnsafe(importPath)
-		if !ok {
-			continue
+
+	if !c.IsLSPRecheck() {
+		for _, importPath := range node.ImportPaths {
+			importedAst := c.ASTCache.GetAST(importPath)
+			if importedAst == nil {
+				continue
+			}
+			switch importedAst.State {
+			case ast.CHECKING_NAMESPACES, ast.CHECKED_NAMESPACES:
+				continue
+			}
+			c.hoistNamespaceDefinitionsAndMacrosInFile(importPath, importedAst)
 		}
-		switch importedAst.State {
-		case ast.CHECKING_NAMESPACES, ast.CHECKED_NAMESPACES:
-			continue
-		}
-		c.hoistNamespaceDefinitionsAndMacrosInFile(importPath, importedAst)
 	}
 
 	prevFilename := c.Filename
 	prevIsHeader := c.IsHeader()
 	prevLSPData := c.LSPData
+	prevDiagnostics := c.currentDiagnostics
 
 	c.Filename = filename
+	c.currentDiagnostics = node.Diagnostics
 	c.setIsHeaderForPath(filename)
 	if node.LSPData != nil {
 		c.LSPData = node.LSPData.(*LSPData)
@@ -960,6 +1185,7 @@ func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node
 	c.hoistNamespaceDefinitionsAndMacros(node.Body)
 
 	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
 	c.SetHeader(prevIsHeader)
 	c.LSPData = prevLSPData
 	c.runtimeEnv.Init = false
@@ -972,25 +1198,34 @@ func (c *Checker) hoistNamespaceDefinitionsAndMacrosInFile(filename string, node
 // Method definitions are collected in a buffer and their bodies
 // will be checked in a later stage once all methods have been registered.
 func (c *Checker) hoistMethodDefinitionsInFile(filename string, node *ast.ProgramNode) {
+	if c.ctxDone() {
+		return
+	}
+
 	node.State = ast.CHECKING_METHODS
-	for _, importPath := range node.ImportPaths {
-		importedAst, ok := c.ASTCache.GetUnsafe(importPath)
-		if !ok {
-			continue
+
+	if !c.IsLSPRecheck() {
+		for _, importPath := range node.ImportPaths {
+			importedAst := c.ASTCache.GetAST(importPath)
+			if importedAst == nil {
+				continue
+			}
+			switch importedAst.State {
+			case ast.CHECKING_METHODS, ast.CHECKED_METHODS:
+				continue
+			}
+			c.hoistMethodDefinitionsInFile(importPath, importedAst)
 		}
-		switch importedAst.State {
-		case ast.CHECKING_METHODS, ast.CHECKED_METHODS:
-			continue
-		}
-		c.hoistMethodDefinitionsInFile(importPath, importedAst)
 	}
 
 	c.resetRuntimeScopes()
 	prevFilename := c.Filename
+	prevDiagnostics := c.currentDiagnostics
 	prevIsHeader := c.IsHeader()
 	prevLSPData := c.LSPData
 
 	c.Filename = filename
+	c.currentDiagnostics = node.Diagnostics
 	c.setIsHeaderForPath(filename)
 	if node.LSPData != nil {
 		c.LSPData = node.LSPData.(*LSPData)
@@ -999,6 +1234,7 @@ func (c *Checker) hoistMethodDefinitionsInFile(filename string, node *ast.Progra
 	c.hoistMethodDefinitions(node.Body)
 
 	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
 	c.SetHeader(prevIsHeader)
 	c.LSPData = prevLSPData
 	c.runtimeEnv.Init = false
@@ -1008,38 +1244,47 @@ func (c *Checker) hoistMethodDefinitionsInFile(filename string, node *ast.Progra
 
 // Check top level code in a file
 func (c *Checker) checkExpressionsInFile(filename string, node *ast.ProgramNode) {
+	if c.ctxDone() {
+		return
+	}
+
 	node.State = ast.CHECKING_EXPRESSIONS
 
-	for _, importPath := range node.ImportPaths {
-		importedAst, ok := c.ASTCache.GetUnsafe(importPath)
-		if !ok {
-			continue
-		}
-		switch importedAst.State {
-		case ast.CHECKING_EXPRESSIONS, ast.CHECKED_EXPRESSIONS:
-			continue
-		}
-		prevCompiler := c.compiler
-		prevIsHeader := c.IsHeader()
-		c.setIsHeaderForPath(importPath)
+	if !c.IsLSPRecheck() {
+		for _, importPath := range node.ImportPaths {
+			importedAst := c.ASTCache.GetAST(importPath)
+			if importedAst == nil {
+				continue
+			}
+			switch importedAst.State {
+			case ast.CHECKING_EXPRESSIONS, ast.CHECKED_EXPRESSIONS:
+				continue
+			}
+			prevCompiler := c.compiler
+			prevIsHeader := c.IsHeader()
+			c.setIsHeaderForPath(importPath)
 
-		if c.shouldCompile() {
-			c.compiler = c.compiler.InitExpressionCompiler(importedAst.Location())
-		}
-		c.pushIsolatedLocalEnv(importedAst.Span())
-		c.declareSpecialLocals()
-		c.checkExpressionsInFile(importPath, importedAst)
-		c.popLocalEnv()
+			if c.shouldCompile() {
+				c.compiler = c.compiler.InitExpressionCompiler(importedAst.Location())
+			}
+			c.pushIsolatedLocalEnv(importedAst.Span())
+			c.declareSpecialLocals()
+			c.checkExpressionsInFile(importPath, importedAst)
+			c.popLocalEnv()
 
-		c.compiler = prevCompiler
-		c.SetHeader(prevIsHeader)
-		c.runtimeEnv.Init = false
+			c.compiler = prevCompiler
+			c.SetHeader(prevIsHeader)
+			c.runtimeEnv.Init = false
+		}
 	}
 
 	c.resetRuntimeScopes()
 
 	prevFilename := c.Filename
 	c.Filename = filename
+
+	prevDiagnostics := c.currentDiagnostics
+	c.currentDiagnostics = node.Diagnostics
 
 	prevHasDefer := c.hasDefer()
 	c.setHasDefer(false)
@@ -1067,71 +1312,108 @@ func (c *Checker) checkExpressionsInFile(filename string, node *ast.ProgramNode)
 		c.compiler.CompileExpressionsInFile(node)
 	}
 	c.Filename = prevFilename
+	c.currentDiagnostics = prevDiagnostics
 	c.setHasDefer(prevHasDefer)
 	c.LSPData = prevLSPData
 }
 
-func (c *Checker) checkImportsForFile(fileName string, program *ast.ProgramNode, wg *sync.WaitGroup) {
-	c.ASTCache.Set(fileName, program)
-
+func (c *Checker) prependTestImports(fileName string, program *ast.ProgramNode) {
 	// Add using Std::Test::* and using Std::Test::Assertions::*
 	if strings.HasSuffix(fileName, ".test") {
 		loc := program.Location().NewLocationFromStart()
+		usingStmt := ast.NewExpressionStatementNode(
+			loc,
+			ast.NewUsingExpressionNode(
+				loc,
+				[]ast.UsingEntryNode{
+					ast.NewUsingAllEntryNode(
+						loc,
+						ast.NewConstantLookupNode(
+							loc,
+							ast.NewPublicConstantNode(
+								loc,
+								"Std",
+							),
+							ast.NewPublicConstantNode(
+								loc,
+								"Test",
+							),
+						),
+					),
+					ast.NewUsingAllEntryNode(
+						loc,
+						ast.NewConstantLookupNode(
+							loc,
+							ast.NewConstantLookupNode(
+								loc,
+								ast.NewPublicConstantNode(
+									loc,
+									"Std",
+								),
+								ast.NewPublicConstantNode(
+									loc,
+									"Test",
+								),
+							),
+							ast.NewPublicConstantNode(
+								loc,
+								"Assertions",
+							),
+						),
+					),
+				},
+			),
+		)
+		usingStmt.SetPrepended(true)
+
 		program.Body = append(
 			[]ast.StatementNode{
-				ast.NewExpressionStatementNode(
-					loc,
-					ast.NewUsingExpressionNode(
-						loc,
-						[]ast.UsingEntryNode{
-							ast.NewUsingAllEntryNode(
-								loc,
-								ast.NewConstantLookupNode(
-									loc,
-									ast.NewPublicConstantNode(
-										loc,
-										"Std",
-									),
-									ast.NewPublicConstantNode(
-										loc,
-										"Test",
-									),
-								),
-							),
-							ast.NewUsingAllEntryNode(
-								loc,
-								ast.NewConstantLookupNode(
-									loc,
-									ast.NewConstantLookupNode(
-										loc,
-										ast.NewPublicConstantNode(
-											loc,
-											"Std",
-										),
-										ast.NewPublicConstantNode(
-											loc,
-											"Test",
-										),
-									),
-									ast.NewPublicConstantNode(
-										loc,
-										"Assertions",
-									),
-								),
-							),
-						},
-					),
-				),
+				usingStmt,
 			},
 			program.Body...,
 		)
 	}
+}
+
+func (c *Checker) checkImportsForFile(fileName string, program *ast.ProgramNode, wg *sync.WaitGroup) {
+	if c.ctxDone() {
+		return
+	}
+
+	c.AddAST(fileName, program)
+	c.prependTestImports(fileName, program)
 
 	imports := c.hoistImports(program.Body, fileName)
 	for _, importStmt := range imports {
 		program.ImportPaths = append(program.ImportPaths, importStmt.FsPaths...)
 		for _, importPath := range importStmt.FsPaths {
 			c.checkImportPath(importPath, wg, importStmt.Location(), false)
+		}
+	}
+
+}
+
+func (c *Checker) recheckImportsForFile(fileName string, program *ast.ProgramNode) {
+	if c.ctxDone() {
+		return
+	}
+
+	c.AddAST(fileName, program)
+	c.prependTestImports(fileName, program)
+
+	for _, statement := range program.Body {
+		switch stmt := statement.(type) {
+		case *ast.ImportStatementNode:
+			var path string
+
+			switch pathNode := stmt.Path.(type) {
+			case *ast.DoubleQuotedStringLiteralNode:
+				path = pathNode.Value
+			case *ast.RawStringLiteralNode:
+				path = pathNode.Value
+			}
+
+			c.LSPData.AddHashInput("import %s", path)
 		}
 	}
 
@@ -1145,39 +1427,28 @@ func (c *Checker) checkImportPaths(importPaths []string, wg *sync.WaitGroup, loc
 
 func (c *Checker) checkImportPath(importPath string, wg *sync.WaitGroup, loc *position.Location, builtin bool) {
 	wg.Go(func() {
-		_, ok := c.ASTCache.Get(importPath)
-		if ok {
-			return
-		}
-		bytes, err := os.ReadFile(importPath)
+		node, new, err := c.ASTCache.GetASTParse(importPath)
 		if err != nil {
 			c.addFailure(
-				fmt.Sprintf(
-					"cannot read file: %s (%s)",
-					importPath,
-					err,
-				),
+				err.Error(),
 				loc,
 			)
 			return
 		}
-
-		ast, errList := parser.Parse(importPath, string(bytes))
-		if errList != nil {
-			c.Errors.JoinErrList(errList)
+		if !new {
 			return
 		}
 
-		ast.IsBuiltin = builtin
-		if c.IsLSP() {
-			ast.LSPData = NewLSPData()
+		node.IsBuiltin = builtin
+		if c.HasLSPData() {
+			node.LSPData = NewLSPData()
 		}
-		c.checkImportsForFile(importPath, ast, wg)
+		c.checkImportsForFile(importPath, node, wg)
 	})
 }
 
 func (c *Checker) resolveImportPath(importPath string, checkedFileName string, loc *position.Location) []string {
-	if isLibPath(importPath) {
+	if IsLibPath(importPath) {
 		shortPath := importPath
 		// library
 		importPath = filepath.Join(env.ELKPATH, "lib", importPath)
@@ -1253,7 +1524,13 @@ func (c *Checker) setMode(mode mode) {
 }
 
 func (c *Checker) ClearErrors() {
-	c.Errors = new(diagnostic.SyncDiagnosticList)
+	c.globalDiagnostics = diagnostic.NewSyncDiagnosticList()
+	c.currentDiagnostics = c.globalDiagnostics
+	c.state.Set(SuccessState)
+
+	for _, node := range c.ASTCache.AllASTs() {
+		node.Diagnostics.Clear()
+	}
 }
 
 // Create a new location struct with the given position.
@@ -1314,7 +1591,7 @@ stmtsLoop:
 			}
 
 			macroAppend.used = true
-			exprLoc := position.SpliceLocation(loc, macroAppend.loc, false)
+			exprLoc := position.SpliceLocation(loc, macroAppend.loc, bitfield.BitField8{})
 			expr := ast.Splice(macroAppend.expression, exprLoc, nil).(ast.ExpressionNode)
 			statement := ast.NewExpressionStatementNode(
 				expr.Location(),
@@ -1935,6 +2212,8 @@ func (c *Checker) checkExpressionWithTailPosition(node ast.ExpressionNode, tailP
 		return c.checkDoExpressionNode(n)
 	case *ast.MacroBoundaryNode:
 		return c.checkMacroBoundaryNode(n)
+	case *ast.MacroArgumentNode:
+		return c.checkMacroArgumentNode(n)
 	case *ast.UnhygienicNode:
 		return c.checkExpressionUnhygienicNode(n)
 	case *ast.TypeofExpressionNode:
@@ -2423,7 +2702,7 @@ func (c *Checker) checkArithmeticBinaryOperator(
 }
 
 func (c *Checker) checkBoxOfLocal(node *ast.BoxOfExpressionNode, name string) ast.ExpressionNode {
-	local, typ := c.checkIdentifier(name, node.Location())
+	local, typ := c.checkIdentifier(name, node.Expression.Location())
 	node.Expression.SetType(typ)
 
 	if types.IsUntyped(typ) {
@@ -2442,7 +2721,13 @@ func (c *Checker) checkBoxOfLocal(node *ast.BoxOfExpressionNode, name string) as
 }
 
 func (c *Checker) checkBoxOfExpression(node *ast.BoxOfExpressionNode) ast.ExpressionNode {
-	switch expr := node.Expression.(type) {
+	return c.checkBoxOfExpressionArgument(node, node.Expression)
+}
+
+func (c *Checker) checkBoxOfExpressionArgument(node *ast.BoxOfExpressionNode, expression ast.ExpressionNode) ast.ExpressionNode {
+	switch expr := expression.(type) {
+	case *ast.MacroArgumentNode:
+		return c.checkBoxOfExpressionArgument(node, expr.Expression)
 	case *ast.PublicIdentifierNode:
 		return c.checkBoxOfLocal(node, expr.Value)
 	case *ast.PrivateIdentifierNode:
@@ -2492,7 +2777,7 @@ func (c *Checker) checkUnaryExpression(node *ast.UnaryExpressionNode) ast.Expres
 			nil,
 			nil,
 			nil,
-			node.Location(),
+			node.Op.Location(),
 		)
 		if methodName != symbol.OpUnaryPlus {
 			newNode := ast.NewMethodCallNode(
@@ -2527,7 +2812,7 @@ func (c *Checker) checkUnaryExpression(node *ast.UnaryExpressionNode) ast.Expres
 			nil,
 			nil,
 			nil,
-			node.Location(),
+			node.Op.Location(),
 		)
 		if methodName != symbol.OpNegate {
 			newNode := ast.NewMethodCallNode(
@@ -2554,7 +2839,7 @@ func (c *Checker) checkUnaryExpression(node *ast.UnaryExpressionNode) ast.Expres
 			nil,
 			nil,
 			nil,
-			node.Location(),
+			node.Op.Location(),
 		)
 		if methodName != symbol.OpPop {
 			newNode := ast.NewMethodCallNode(
@@ -2580,7 +2865,7 @@ func (c *Checker) checkUnaryExpression(node *ast.UnaryExpressionNode) ast.Expres
 			nil,
 			nil,
 			nil,
-			node.Location(),
+			node.Op.Location(),
 		)
 		if methodName != symbol.OpBitwiseNot {
 			newNode := ast.NewMethodCallNode(
@@ -2636,7 +2921,7 @@ func (c *Checker) checkModifierInRecord(node *ast.ModifierNode) (keyType, valueT
 	case token.UNLESS:
 		return c.checkRecordUnlessModifier(node)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil
 		}
 		panic(fmt.Sprintf("invalid collection modifier: %#v", node.Modifier))
@@ -2664,7 +2949,7 @@ func (c *Checker) checkRecordIfElseModifier(node *ast.ModifierIfElseNode) (keyTy
 		l.Value = c.checkExpression(l.Value)
 		thenValueType = c.TypeOf(l.Value)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil
 		}
 		panic(fmt.Sprintf("invalid record element node: %#v", node.ThenExpression))
@@ -2687,7 +2972,7 @@ func (c *Checker) checkRecordIfElseModifier(node *ast.ModifierIfElseNode) (keyTy
 		l.Value = c.checkExpression(l.Value)
 		elseValueType = c.TypeOf(l.Value)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil
 		}
 		panic(fmt.Sprintf("invalid record element node: %#v", node.ThenExpression))
@@ -2789,8 +3074,14 @@ func (c *Checker) checkRecordPair(node ast.ExpressionNode) (n ast.ExpressionNode
 		return p, keyType, valueType
 	case *ast.DoubleSplatExpressionNode:
 		return c.checkRecordDoubleSplatExpression(p)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.checkRecordPair(p.Expression)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return node, nil, nil
 		}
 		panic(fmt.Sprintf("invalid map element node: %#v", node))
@@ -3018,7 +3309,7 @@ func (c *Checker) checkModifierInCollection(node *ast.ModifierNode, fn CheckExpr
 	case token.UNLESS:
 		return c.checkCollectionUnlessModifier(node, fn)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return node
 		}
 		panic(fmt.Sprintf("invalid collection modifier: %#v", node.Modifier))
@@ -3202,7 +3493,7 @@ func checkIntCollectionLiteralNode(c *Checker, collectionType types.Namespace, e
 			largestElement = val
 		}
 	}
-	if c.Errors.IsFailure() {
+	if c.IsFailure() {
 		return types.Untyped{}
 	}
 
@@ -3676,6 +3967,18 @@ func (c *Checker) checkNumericForExpressionNode(label string, node *ast.NumericF
 	return node
 }
 
+func (c *Checker) addUseLocationToInstanceVariable(ivar *types.InstanceVariable, namespace types.Namespace, loc *position.Location) {
+	if c.LSPData == nil || loc == nil {
+		return
+	}
+
+	c.addIdentifierInstance(ivar, loc)
+	ivar.AddUseFile(loc.FilePath)
+
+	ivarKey := ivar.Identifier(namespace)
+	c.LSPData.AddUse(ivarKey, loc)
+}
+
 func (c *Checker) checkModifierForInExpressionNode(label string, node *ast.ModifierForInNode) ast.ExpressionNode {
 	if c.isReadonly() {
 		node.SetType(types.Untyped{})
@@ -3732,7 +4035,7 @@ func (c *Checker) checkRecordForInModifier(node *ast.ModifierForInNode) (keyType
 		then.Value = c.checkExpression(then.Value)
 		valueType = c.typeOfGuardVoid(then.Value)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil
 		}
 		panic(fmt.Sprintf("invalid record element: %#v", then))
@@ -4441,7 +4744,7 @@ func (c *Checker) checkRecordIfModifier(node *ast.ModifierNode) (keyType, valueT
 		l.Value = c.checkExpression(l.Value)
 		valueType = c.TypeOf(l.Value)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil
 		}
 		panic(fmt.Sprintf("invalid record element node: %#v", node.Left))
@@ -4495,7 +4798,7 @@ func (c *Checker) checkRecordUnlessModifier(node *ast.ModifierNode) (keyType, va
 		l.Value = c.checkExpression(l.Value)
 		valueType = c.TypeOf(l.Value)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil
 		}
 		panic(fmt.Sprintf("invalid record element node: %#v", node.Left))
@@ -4546,18 +4849,7 @@ func (c *Checker) checkDoExpressionNode(node *ast.DoExpressionNode) ast.Expressi
 		for _, catchNode := range node.Catches {
 			c.pushConditionalLocalEnv(false, catchNode.Span())
 			if catchNode.StackTraceVar != nil {
-				var stackTraceVarName string
-				switch s := catchNode.StackTraceVar.(type) {
-				case *ast.PublicIdentifierNode:
-					stackTraceVarName = s.Value
-				case *ast.PrivateIdentifierNode:
-					stackTraceVarName = s.Value
-				default:
-					if c.IsLSP() {
-						return node
-					}
-					panic(fmt.Sprintf("invalid stack trace variable name in catch: %T", catchNode.StackTraceVar))
-				}
+				stackTraceVarName := c.identifierToName(catchNode.StackTraceVar)
 				stackTraceType := c.Std(symbol.C_StackTrace)
 				catchNode.StackTraceVar.SetType(stackTraceType)
 				stackTraceVarNameSym := symbol.ToSymbol(stackTraceVarName)
@@ -4621,11 +4913,26 @@ func (c *Checker) checkMacroBoundaryNode(node *ast.MacroBoundaryNode) ast.Expres
 	}
 
 	c.pushMacroBoundaryLocalEnv(node.Span())
+
+	prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+	c.flags.SetFlag(inExpandedMacroFlag)
 	resultType, _ := c.checkStatements(&node.Body, false)
+	c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+
 	c.popLocalEnv()
 
 	node.SetType(resultType)
 	return node
+}
+
+func (c *Checker) checkMacroArgumentNode(node *ast.MacroArgumentNode) ast.ExpressionNode {
+	prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+	c.flags.SetFlag(inMacroArgumentFlag)
+	result := c.checkExpression(node.Expression)
+	c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+	node.SetType(c.TypeOf(result))
+	return result
 }
 
 func (c *Checker) checkExpressionUnhygienicNode(node *ast.UnhygienicNode) *ast.UnhygienicNode {
@@ -5223,7 +5530,7 @@ func (c *Checker) checkQuoteExpressionNode(node *ast.QuoteExpressionNode) *ast.Q
 				case ast.UNQUOTE_INSTANCE_VARIABLE_KIND:
 					iface = ivarConvertible
 				default:
-					if c.IsLSP() {
+					if c.HasLSPData() {
 						return ast.TraverseContinue
 					}
 					panic(fmt.Sprintf("invalid unquote kind: %d", node.Kind))
@@ -5269,14 +5576,14 @@ func (c *Checker) checkNonNilableInstanceVariablesForSelf(location *position.Loc
 
 	self := c.selfType.(types.Namespace)
 	for ivar := range types.SortedInstanceVariables(self) {
-		if initialisedIvars.Contains(ivar.Name) {
+		if initialisedIvars.Contains(ivar.Name()) {
 			continue
 		}
 		if ivar.SingleAssignment {
 			c.addFailure(
 				fmt.Sprintf(
 					"instance value `%s` must be initialised before `%s` can be used",
-					types.InspectInstanceValueDeclarationWithColor(ivar.Name.String(), ivar.Type),
+					types.InspectInstanceValueDeclarationWithColor(ivar.Name().String(), ivar.Type),
 					lexer.Colorize("self"),
 				),
 				location,
@@ -5287,7 +5594,7 @@ func (c *Checker) checkNonNilableInstanceVariablesForSelf(location *position.Loc
 			c.addFailure(
 				fmt.Sprintf(
 					"instance variable `%s` must be initialised before `%s` can be used, since it is non-nilable",
-					types.InspectInstanceVariableDeclarationWithColor(ivar.Name.String(), ivar.Type),
+					types.InspectInstanceVariableDeclarationWithColor(ivar.Name().String(), ivar.Type),
 					lexer.Colorize("self"),
 				),
 				location,
@@ -5344,7 +5651,7 @@ func (c *Checker) assignIvarIndicesForNamespace(namespace types.NamespaceWithIva
 			}
 
 			for ivar := range types.SortedOwnInstanceVariables(parent) {
-				currentIvarIndices[ivar.Name] = len(currentIvarIndices)
+				currentIvarIndices[ivar.Name()] = len(currentIvarIndices)
 			}
 
 			parent.SetIvarIndices(&currentIvarIndices)
@@ -5355,7 +5662,7 @@ func (c *Checker) assignIvarIndicesForNamespace(namespace types.NamespaceWithIva
 			currentIvarIndices = maps.Clone(currentIvarIndices)
 		case *types.MixinProxy:
 			for ivar := range types.SortedOwnInstanceVariables(parent) {
-				currentIvarIndices[ivar.Name] = len(currentIvarIndices)
+				currentIvarIndices[ivar.Name()] = len(currentIvarIndices)
 			}
 		}
 	}
@@ -5368,24 +5675,34 @@ func (c *Checker) checkNonNilableInstanceVariableForClass(class *types.Class, lo
 		for ivar := range types.SortedInstanceVariables(class) {
 			if !c.IsNilable(ivar.Type) {
 				for _, loc := range locations {
+					prevDiagnostics := c.currentDiagnostics
+					programNode := c.ASTCache.GetAST(loc.FilePath)
+					c.currentDiagnostics = programNode.Diagnostics
+
 					c.addFailure(
 						fmt.Sprintf(
 							"instance variable `%s` must be initialised in the constructor, since it is not nilable",
-							types.InspectInstanceVariableDeclarationWithColor(ivar.Name.String(), ivar.Type),
+							types.InspectInstanceVariableDeclarationWithColor(ivar.Name().String(), ivar.Type),
 						),
 						loc,
 					)
+					c.currentDiagnostics = prevDiagnostics
 				}
 			}
 			if ivar.SingleAssignment {
 				for _, loc := range locations {
+					prevDiagnostics := c.currentDiagnostics
+					programNode := c.ASTCache.GetAST(loc.FilePath)
+					c.currentDiagnostics = programNode.Diagnostics
+
 					c.addFailure(
 						fmt.Sprintf(
 							"instance value `%s` must be initialised in the constructor",
-							types.InspectInstanceValueDeclarationWithColor(ivar.Name.String(), ivar.Type),
+							types.InspectInstanceValueDeclarationWithColor(ivar.Name().String(), ivar.Type),
 						),
 						loc,
 					)
+					c.currentDiagnostics = prevDiagnostics
 				}
 			}
 
@@ -5400,32 +5717,42 @@ func (c *Checker) checkNonNilableInstanceVariableForClass(class *types.Class, lo
 	}
 
 	for ivar := range types.SortedInstanceVariables(class) {
-		if initialisedIvars.Contains(ivar.Name) {
+		if initialisedIvars.Contains(ivar.Name()) {
 			continue
 		}
 
 		if ivar.SingleAssignment {
 			for _, loc := range locations {
+				prevDiagnostics := c.currentDiagnostics
+				programNode := c.ASTCache.GetAST(loc.FilePath)
+				c.currentDiagnostics = programNode.Diagnostics
+
 				c.addFailure(
 					fmt.Sprintf(
 						"instance value `%s` must be initialised in the constructor",
-						types.InspectInstanceValueDeclarationWithColor(ivar.Name.String(), ivar.Type),
+						types.InspectInstanceValueDeclarationWithColor(ivar.Name().String(), ivar.Type),
 					),
 					loc,
 				)
+				c.currentDiagnostics = prevDiagnostics
 			}
 			continue
 		}
 
 		if !c.IsNilable(ivar.Type) {
 			for _, loc := range locations {
+				prevDiagnostics := c.currentDiagnostics
+				programNode := c.ASTCache.GetAST(loc.FilePath)
+				c.currentDiagnostics = programNode.Diagnostics
+
 				c.addFailure(
 					fmt.Sprintf(
 						"instance variable `%s` must be initialised in the constructor, since it is non-nilable",
-						types.InspectInstanceVariableDeclarationWithColor(ivar.Name.String(), ivar.Type),
+						types.InspectInstanceVariableDeclarationWithColor(ivar.Name().String(), ivar.Type),
 					),
 					loc,
 				)
+				c.currentDiagnostics = prevDiagnostics
 			}
 		}
 
@@ -5502,13 +5829,13 @@ func (c *Checker) checkIncludeExpressionNode(node *ast.IncludeExpressionNode) {
 			if includedIvar == nil {
 				continue
 			}
-			superIvar, superNamespace := types.GetInstanceVariableInNamespace(parentOfMixin, includedIvar.Name)
+			superIvar, superNamespace := types.GetInstanceVariableInNamespace(parentOfMixin, includedIvar.Name())
 			if superIvar == nil {
 				continue
 			}
 			if !c.isTheSameType(superIvar.Type, includedIvar.Type, nil) {
 				incompatibleIvars = append(incompatibleIvars, instanceVariableOverride{
-					name:              includedIvar.Name,
+					name:              includedIvar.Name(),
 					super:             superIvar.Type,
 					superNamespace:    superNamespace,
 					override:          includedIvar.Type,
@@ -5645,6 +5972,8 @@ func (c *Checker) identifierToName(node ast.IdentifierNode) string {
 		return node.Value
 	case *ast.MacroNameNode:
 		return node.Value + "!"
+	case *ast.MacroArgumentNode:
+		return c.identifierToName(node.Expression.(ast.IdentifierNode))
 	case nil:
 		return ""
 	default:
@@ -5660,6 +5989,8 @@ func (c *Checker) instanceVariableToName(node ast.InstanceVariableNode) string {
 	switch node := node.(type) {
 	case *ast.PublicInstanceVariableNode:
 		return node.Value
+	case *ast.MacroArgumentNode:
+		return c.instanceVariableToName(node.Expression.(ast.InstanceVariableNode))
 	default:
 		c.addFailure(
 			"invalid instance variable",
@@ -5707,7 +6038,7 @@ func (c *Checker) getReceiverlessMethodReceiver(methodName string, method *types
 			receiver.SetType(types.Self{})
 			c.checkNonNilableInstanceVariablesForSelf(loc)
 		default:
-			if c.IsLSP() {
+			if c.HasLSPData() {
 				return nil
 			}
 			panic(fmt.Sprintf("unexpected method namespace returned from getReceiverlessMethod: %T", under))
@@ -5727,6 +6058,7 @@ func (c *Checker) checkGenericReceiverlessMethodCallNode(node *ast.GenericReceiv
 		return node
 	}
 
+	c.addUseLocationToMethod(method, node.MethodName.Location())
 	c.addToMethodCache(method)
 
 	typeArgs, ok := c.checkTypeArguments(
@@ -5780,6 +6112,7 @@ func (c *Checker) checkReceiverlessMethodCallNode(node *ast.ReceiverlessMethodCa
 		return node
 	}
 
+	c.addUseLocationToMethod(method, node.MethodName.Location())
 	c.addToMethodCache(method)
 
 	var typedPositionalArguments []ast.ExpressionNode
@@ -6017,6 +6350,8 @@ func (c *Checker) checkNewExpressionNode(node *ast.NewExpressionNode, inferredTy
 			nil,
 			class,
 		)
+	} else {
+		c.addUseLocationToMethod(method, node.Location())
 	}
 
 	method, typedPositionalArguments := c.checkNonGenericMethodArguments(
@@ -6112,6 +6447,8 @@ func (c *Checker) checkGenericConstructorCallNode(node *ast.GenericConstructorCa
 			types.Never{},
 			class,
 		)
+	} else {
+		c.addUseLocationToMethod(method, node.ClassNode.Location())
 	}
 
 	method, typedPositionalArguments := c.checkNonGenericMethodArguments(
@@ -6196,6 +6533,7 @@ func (c *Checker) checkConstructorCallNode(node *ast.ConstructorCallNode) ast.Ex
 			)
 		} else {
 			c.addToMethodCache(method)
+			c.addUseLocationToMethod(method, node.ClassNode.Location())
 		}
 
 		method, typedPositionalArguments := c.checkNonGenericMethodArguments(
@@ -6232,6 +6570,7 @@ func (c *Checker) checkConstructorCallNode(node *ast.ConstructorCallNode) ast.Ex
 	} else {
 		method = c.deepCopyMethod(method)
 		c.addToMethodCache(method)
+		c.addUseLocationToMethod(method, node.ClassNode.Location())
 	}
 
 	method, typedPositionalArguments, typeArgMap := c.checkMethodArgumentsAndInferTypeArguments(
@@ -6467,6 +6806,7 @@ func (c *Checker) checkClosureLiteralNodeInVariableDeclaration(docComment string
 	nameSym := symbol.ToSymbol(name)
 	local := newLocal(docComment, nameSym, closure, true, false, identLocation)
 	c.addLocal(nameSym, local)
+	c.addIdentifierInstance(local, identLocation)
 
 	returnTypeNode, throwTypeNode := c.checkMethod(
 		closure,
@@ -6663,13 +7003,7 @@ func (c *Checker) checkAssignmentExpressionNode(node *ast.AssignmentExpressionNo
 }
 
 func (c *Checker) checkShortVariableDeclaration(node *ast.AssignmentExpressionNode) ast.ExpressionNode {
-	var name string
-	switch left := node.Left.(type) {
-	case *ast.PublicIdentifierNode:
-		name = left.Value
-	case *ast.PrivateIdentifierNode:
-		name = left.Value
-	}
+	name := c.identifierToName(node.Left.(ast.IdentifierNode))
 
 	if variable := c.getLocal(name); variable != nil {
 		return c.checkAssignment(node)
@@ -6682,13 +7016,7 @@ func (c *Checker) checkShortVariableDeclaration(node *ast.AssignmentExpressionNo
 }
 
 func (c *Checker) checkShortValueDeclaration(node *ast.AssignmentExpressionNode) ast.ExpressionNode {
-	var name string
-	switch left := node.Left.(type) {
-	case *ast.PublicIdentifierNode:
-		name = left.Value
-	case *ast.PrivateIdentifierNode:
-		name = left.Value
-	}
+	name := c.identifierToName(node.Left.(ast.IdentifierNode))
 
 	init, _, typ := c.checkLocalDeclaration("", name, node.Right, nil, node.Left.Location(), node.Location(), true)
 	node.Right = init
@@ -6697,7 +7025,11 @@ func (c *Checker) checkShortValueDeclaration(node *ast.AssignmentExpressionNode)
 }
 
 func (c *Checker) checkAssignment(node *ast.AssignmentExpressionNode) ast.ExpressionNode {
-	switch n := node.Left.(type) {
+	return c.checkAssignmentLeftExpression(node, node.Left)
+}
+
+func (c *Checker) checkAssignmentLeftExpression(node *ast.AssignmentExpressionNode, left ast.ExpressionNode) ast.ExpressionNode {
+	switch n := left.(type) {
 	case *ast.PublicIdentifierNode:
 		return c.checkLocalVariableAssignment(n.Value, node)
 	case *ast.PrivateIdentifierNode:
@@ -6708,9 +7040,15 @@ func (c *Checker) checkAssignment(node *ast.AssignmentExpressionNode) ast.Expres
 		return c.checkInstanceVariableAssignment(n.Value, node)
 	case *ast.AttributeAccessNode:
 		return c.checkAttributeAssignment(n, node)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.checkAssignmentLeftExpression(node, n.Expression)
 	default:
 		c.addFailure(
-			fmt.Sprintf("cannot assign to: %T", node.Left),
+			fmt.Sprintf("cannot assign to: %T", left),
 			node.Location(),
 		)
 		return node
@@ -6725,7 +7063,7 @@ func (c *Checker) checkSubscriptAssignment(subscriptNode *ast.SubscriptExpressio
 		nil,
 		[]ast.ExpressionNode{subscriptNode.Key, assignmentNode.Right},
 		nil,
-		assignmentNode.Location(),
+		assignmentNode.Op.Location(),
 	)
 	if methodName != symbol.OpSubscriptSet {
 		newNode := ast.NewMethodCallNode(
@@ -6756,7 +7094,7 @@ func (c *Checker) checkAttributeAssignment(attributeNode *ast.AttributeAccessNod
 		nil,
 		[]ast.ExpressionNode{assignmentNode.Right},
 		nil,
-		assignmentNode.Location(),
+		assignmentNode.Op.Location(),
 	)
 	if methodName != originalMethodName {
 		newNode := ast.NewMethodCallNode(
@@ -6838,7 +7176,7 @@ func (c *Checker) checkLocalVariableAssignment(name string, node *ast.Assignment
 	assignedType := c.typeOfGuardVoid(node.Right)
 
 	currentVar := variable
-	var shadows []*local
+	var shadows []*Local
 	var canAssign bool
 	for ; currentVar != nil; currentVar = currentVar.shadowOf {
 		if c.isSubtype(assignedType, currentVar.typ, nil) {
@@ -6874,6 +7212,12 @@ func (c *Checker) checkRegexContent(node ast.RegexLiteralContentNode) {
 		n.Expression = expr
 		c.isSubtype(c.TypeOf(n.Expression), c.StdStringConvertible(), expr.Location())
 	case *ast.RegexLiteralContentSectionNode:
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		c.checkRegexContent(n)
 	default:
 		c.addFailure(
 			fmt.Sprintf("invalid regex content %T", node),
@@ -6905,6 +7249,12 @@ func (c *Checker) checkStringContent(node ast.StringLiteralContentNode) {
 		n.Expression = expr
 		c.isSubtype(c.TypeOf(n.Expression), c.StdStringConvertible(), expr.Location())
 	case *ast.StringLiteralContentSectionNode:
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		c.checkStringContent(n)
 	default:
 		c.addFailure(
 			fmt.Sprintf("invalid string content %T", node),
@@ -6917,19 +7267,13 @@ func (c *Checker) addFailureWithLocation(message string, loc *position.Location)
 	if c.isReadonly() {
 		return
 	}
-	c.Errors.AddFailure(
+
+	if !c.ignoresFailure() {
+		c.state.Set(FailureState)
+	}
+	c.currentDiagnostics.AddFailure(
 		message,
 		loc,
-	)
-}
-
-func (c *Checker) addWarning(message string, location *position.Location) {
-	if !env.ELKWARN || c.isReadonly() || location == nil {
-		return
-	}
-	c.Errors.AddWarning(
-		message,
-		location,
 	)
 }
 
@@ -6937,7 +7281,21 @@ func (c *Checker) addFailure(message string, location *position.Location) {
 	if c.isReadonly() || location == nil {
 		return
 	}
-	c.Errors.AddFailure(
+
+	if !c.ignoresFailure() {
+		c.state.Set(FailureState)
+	}
+	c.currentDiagnostics.AddFailure(
+		message,
+		location,
+	)
+}
+
+func (c *Checker) addWarning(message string, location *position.Location) {
+	if !env.ELKWARN || c.isReadonly() || location == nil {
+		return
+	}
+	c.currentDiagnostics.AddWarning(
 		message,
 		location,
 	)
@@ -6954,13 +7312,19 @@ func (c *Checker) addUnreachableCodeError(location *position.Location) {
 func (c *Checker) resolveConstantInRoot(constantExpression ast.ExpressionNode) (_parentNamespace types.Namespace, _typ types.Type, _fullName, _constName string) {
 	switch constant := constantExpression.(type) {
 	case *ast.PublicConstantNode:
-		return c.runtimeEnv.Root, c.resolveSimpleConstantInRoot(constant.Value), constant.Value, constant.Value
+		return c.runtimeEnv.Root, c.resolveSimpleConstantInRoot(constant.Value, constant.Location()), constant.Value, constant.Value
 	case *ast.PrivateConstantNode:
-		return c.runtimeEnv.Root, c.resolveSimpleConstantInRoot(constant.Value), constant.Value, constant.Value
+		return c.runtimeEnv.Root, c.resolveSimpleConstantInRoot(constant.Value, constant.Location()), constant.Value, constant.Value
 	case *ast.ConstantLookupNode:
 		return c.resolveTypeLookupInRoot(constant)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.resolveConstantInRoot(constant.Expression)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return
 		}
 		panic(fmt.Sprintf("invalid constant node: %T", constantExpression))
@@ -6977,11 +7341,31 @@ func (c *Checker) resolveSimpleTypeInRoot(name string) types.Type {
 	return nil
 }
 
+func (c *Checker) addIdentifierInstance(identifier types.Identifier, loc *position.Location) {
+	if loc == nil {
+		return
+	}
+	if c.LSPData == nil {
+		return
+	}
+	if c.flags.HasFlag(inExpandedMacroFlag) && !c.flags.HasFlag(inMacroArgumentFlag) {
+		return
+	}
+
+	root := loc.Root()
+	if root.FilePath != loc.FilePath {
+		return
+	}
+
+	c.LSPData.AddIdentifierInstance(identifier, root)
+}
+
 // Get the type of the constant with the given name
-func (c *Checker) resolveSimpleConstantInRoot(name string) types.Type {
+func (c *Checker) resolveSimpleConstantInRoot(name string, loc *position.Location) types.Type {
 	root := c.runtimeEnv.Root
 	constant, ok := root.ConstantString(name)
 	if ok {
+		c.addIdentifierInstance(constant, loc)
 		return constant.Type
 	}
 	return nil
@@ -7001,6 +7385,7 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 		leftConstant, ok := namespace.ConstantString(l.Value)
 		if leftConstant != nil {
 			leftContainerType = leftConstant.Type
+			c.addIdentifierInstance(leftConstant, l.Location())
 		}
 		leftContainerName = types.MakeFullConstantName(namespace.Name(), l.Value)
 		if !ok {
@@ -7008,7 +7393,7 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 			placeholder.Locations.Push(l.Location())
 			leftContainerType = placeholder
 			c.registerPlaceholderNamespace(placeholder)
-			namespace.DefineConstant("", symbol.ToSymbol(l.Value), types.NewSingletonClass(placeholder, nil), nil)
+			namespace.DefineConstant("", symbol.ToSymbol(l.Value), types.NewSingletonClass(placeholder, nil), "")
 		} else if placeholder, ok := leftContainerType.(*types.NamespacePlaceholder); ok {
 			placeholder.Locations.Push(l.Location())
 		}
@@ -7017,6 +7402,7 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 		leftConstant, ok := namespace.ConstantString(l.Value)
 		if leftConstant != nil {
 			leftContainerType = leftConstant.Type
+			c.addIdentifierInstance(leftConstant, l.Location())
 		}
 		leftContainerName = types.MakeFullConstantName(namespace.Name(), l.Value)
 		if !ok {
@@ -7024,7 +7410,7 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 			placeholder.Locations.Push(l.Location())
 			leftContainerType = placeholder
 			c.registerPlaceholderNamespace(placeholder)
-			namespace.DefineConstant("", symbol.ToSymbol(l.Value), types.NewSingletonClass(placeholder, nil), nil)
+			namespace.DefineConstant("", symbol.ToSymbol(l.Value), types.NewSingletonClass(placeholder, nil), "")
 		} else if placeholder, ok := leftContainerType.(*types.NamespacePlaceholder); ok {
 			placeholder.Locations.Push(l.Location())
 		}
@@ -7088,17 +7474,18 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 	constant, ok := leftContainer.Constant(rightSymbol)
 	var constantType types.Type
 	if constant != nil {
-		if len(constant.FullName) > 0 {
-			fullName = constant.FullName
+		if len(constant.FullName()) > 0 {
+			fullName = constant.FullName()
 		}
 		constantType = constant.Type
+		c.addIdentifierInstance(constant, node.Right.Location())
 	}
 	if !ok && !firstCall {
 		placeholder := types.NewNamespacePlaceholder(fullName)
 		placeholder.Locations.Push(node.Right.Location())
 		constantType = placeholder
 		c.registerPlaceholderNamespace(placeholder)
-		leftContainer.DefineConstant("", rightSymbol, types.NewSingletonClass(placeholder, nil), nil)
+		leftContainer.DefineConstant("", rightSymbol, types.NewSingletonClass(placeholder, nil), "")
 	} else if placeholder, ok := constantType.(*types.NamespacePlaceholder); ok {
 		placeholder.Locations.Push(node.Right.Location())
 	}
@@ -7110,15 +7497,21 @@ func (c *Checker) _resolveConstantLookupTypeInRoot(node *ast.ConstantLookupNode,
 func (c *Checker) resolveConstantForNamespaceDeclaration(constantExpression ast.ExpressionNode) (types.Namespace, types.Type, string) {
 	switch constant := constantExpression.(type) {
 	case *ast.PublicConstantNode:
-		return c.resolveSimpleConstantForSetter(constant.Value)
+		return c.resolveSimpleConstantForSetter(constant.Value, constant.Location())
 	case *ast.PrivateConstantNode:
-		return c.resolveSimpleConstantForSetter(constant.Value)
+		return c.resolveSimpleConstantForSetter(constant.Value, constant.Location())
 	case *ast.ConstantLookupNode:
 		return c.resolveConstantLookupForNamespaceDeclaration(constant)
 	case *ast.InvalidNode:
 		return nil, nil, ""
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.resolveConstantForNamespaceDeclaration(constant.Expression)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil, ""
 		}
 		panic(fmt.Sprintf("invalid constant node: %T", constantExpression))
@@ -7129,13 +7522,19 @@ func (c *Checker) resolveConstantForNamespaceDeclaration(constantExpression ast.
 func (c *Checker) resolveConstantForConstantDeclaration(constantExpression ast.ExpressionNode) (types.Namespace, types.Type, string) {
 	switch constant := constantExpression.(type) {
 	case *ast.PublicConstantNode:
-		return c.resolveSimpleConstantForSetter(constant.Value)
+		return c.resolveSimpleConstantForSetter(constant.Value, constant.Location())
 	case *ast.PrivateConstantNode:
-		return c.resolveSimpleConstantForSetter(constant.Value)
+		return c.resolveSimpleConstantForSetter(constant.Value, constant.Location())
 	case *ast.ConstantLookupNode:
 		return c.resolveConstantLookupForConstantDeclaration(constant)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.resolveConstantForConstantDeclaration(constant.Expression)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil, nil, ""
 		}
 		panic(fmt.Sprintf("invalid constant node: %T", constantExpression))
@@ -7181,6 +7580,7 @@ func (c *Checker) _resolveConstantLookupForNamespaceDeclaration(node *ast.Consta
 		namespace := c.currentConstScope().container
 		leftConstant, ok := namespace.ConstantString(l.Value)
 		if leftConstant != nil {
+			c.addIdentifierInstance(leftConstant, l.Location())
 			leftContainerType = leftConstant.Type
 		}
 		leftContainerName = types.MakeFullConstantName(namespace.Name(), l.Value)
@@ -7189,7 +7589,7 @@ func (c *Checker) _resolveConstantLookupForNamespaceDeclaration(node *ast.Consta
 			placeholder.Locations.Push(l.Location())
 			leftContainerType = placeholder
 			c.registerPlaceholderNamespace(placeholder)
-			namespace.DefineConstant("", symbol.ToSymbol(l.Value), types.NewSingletonClass(placeholder, nil), nil)
+			namespace.DefineConstant("", symbol.ToSymbol(l.Value), types.NewSingletonClass(placeholder, nil), "")
 		} else if placeholder, ok := leftContainerType.(*types.NamespacePlaceholder); ok {
 			placeholder.Locations.Push(l.Location())
 		}
@@ -7197,6 +7597,7 @@ func (c *Checker) _resolveConstantLookupForNamespaceDeclaration(node *ast.Consta
 		namespace := c.currentConstScope().container
 		leftConstant, ok := namespace.ConstantString(l.Value)
 		if leftConstant != nil {
+			c.addIdentifierInstance(leftConstant, l.Location())
 			leftContainerType = leftConstant.Type
 		}
 		leftContainerName = types.MakeFullConstantName(namespace.Name(), l.Value)
@@ -7205,7 +7606,7 @@ func (c *Checker) _resolveConstantLookupForNamespaceDeclaration(node *ast.Consta
 			placeholder.Locations.Push(l.Location())
 			leftContainerType = placeholder
 			c.registerPlaceholderNamespace(placeholder)
-			namespace.DefineConstant("", symbol.ToSymbol(l.Value), types.NewSingletonClass(placeholder, nil), nil)
+			namespace.DefineConstant("", symbol.ToSymbol(l.Value), types.NewSingletonClass(placeholder, nil), "")
 		} else if placeholder, ok := leftContainerType.(*types.NamespacePlaceholder); ok {
 			placeholder.Locations.Push(l.Location())
 		}
@@ -7271,13 +7672,14 @@ func (c *Checker) _resolveConstantLookupForNamespaceDeclaration(node *ast.Consta
 	var constantType types.Type
 	if ok {
 		constantType = constant.Type
+		c.addIdentifierInstance(constant, node.Right.Location())
 	}
 	if !ok && !firstCall {
 		placeholder := types.NewNamespacePlaceholder(constantName)
 		placeholder.Locations.Push(node.Right.Location())
 		constantType = placeholder
 		c.registerPlaceholderNamespace(placeholder)
-		leftContainer.DefineConstant("", rightSymbol, types.NewSingletonClass(placeholder, nil), nil)
+		leftContainer.DefineConstant("", rightSymbol, types.NewSingletonClass(placeholder, nil), "")
 	} else if placeholder, ok := constantType.(*types.NamespacePlaceholder); ok {
 		placeholder.Locations.Push(node.Right.Location())
 
@@ -7300,6 +7702,7 @@ func (c *Checker) _resolveConstantLookupForConstantDeclaration(node *ast.Constan
 			node.SetType(types.Untyped{})
 			return nil, nil, ""
 		}
+		c.addIdentifierInstance(leftConstant, l.Location())
 		leftContainerType = leftConstant.Type
 	case *ast.PrivateConstantNode:
 		namespace := c.currentConstScope().container
@@ -7310,6 +7713,7 @@ func (c *Checker) _resolveConstantLookupForConstantDeclaration(node *ast.Constan
 			node.SetType(types.Untyped{})
 			return nil, nil, ""
 		}
+		c.addIdentifierInstance(leftConstant, l.Location())
 		leftContainerType = leftConstant.Type
 	case nil:
 		leftContainerType = c.runtimeEnv.Root
@@ -7377,6 +7781,7 @@ func (c *Checker) _resolveConstantLookupForConstantDeclaration(node *ast.Constan
 	var constantType types.Type
 	if ok {
 		constantType = constant.Type
+		c.addIdentifierInstance(constant, node.Right.Location())
 	}
 	if !ok && !firstCall {
 		c.addUndefinedNamespaceError(rightName, node.Right.Location())
@@ -7388,18 +7793,19 @@ func (c *Checker) _resolveConstantLookupForConstantDeclaration(node *ast.Constan
 }
 
 // Get the type of the constant with the given name
-func (c *Checker) resolveSimpleConstantForSetter(name string) (types.Namespace, types.Type, string) {
+func (c *Checker) resolveSimpleConstantForSetter(name string, loc *position.Location) (types.Namespace, types.Type, string) {
 	namespace := c.currentConstScope().container
 	constant, ok := namespace.ConstantString(name)
 	var fullName string
-	if ok && len(constant.FullName) > 0 {
-		fullName = constant.FullName
+	if ok && len(constant.FullName()) > 0 {
+		fullName = constant.FullName()
 	} else {
 		fullName = types.MakeFullConstantName(namespace.Name(), name)
 	}
 
 	if ok {
-		return namespace, constant.Type, constant.FullName
+		c.addIdentifierInstance(constant, loc)
+		return namespace, constant.Type, constant.FullName()
 	}
 	return namespace, nil, fullName
 }
@@ -7504,8 +7910,8 @@ func (c *Checker) resolveType(name string, location *position.Location) (*types.
 		}
 
 		var fullName string
-		if len(constant.FullName) > 0 {
-			fullName = constant.FullName
+		if len(constant.FullName()) > 0 {
+			fullName = constant.FullName()
 		} else {
 			fullName = types.MakeFullConstantName(constScope.container.Name(), name)
 		}
@@ -7521,6 +7927,7 @@ func (c *Checker) resolveType(name string, location *position.Location) (*types.
 		}
 
 		if c.checkIfTypeParameterIsAllowed(constant.Type, location) {
+			c.addIdentifierInstance(constant, location)
 			return constant, fullName
 		}
 		return nil, fullName
@@ -7613,7 +8020,12 @@ func (c *Checker) resolveConstantLookupType(node *ast.ConstantLookupNode) (*type
 	var leftContainerType types.Type
 	var leftContainerName string
 
-	switch l := node.Left.(type) {
+	left := node.Left
+leftSwitch:
+	switch l := left.(type) {
+	case *ast.MacroArgumentNode:
+		left = l.Expression
+		goto leftSwitch
 	case *ast.PublicConstantNode:
 		if l.SkipTypechecking() {
 			leftContainerType = c.TypeOf(l)
@@ -7654,7 +8066,12 @@ func (c *Checker) resolveConstantLookupType(node *ast.ConstantLookupNode) (*type
 	}
 
 	var rightName string
-	switch r := node.Right.(type) {
+	right := node.Right
+rightSwitch:
+	switch r := right.(type) {
+	case *ast.MacroArgumentNode:
+		right = r.Expression.(ast.ComplexConstantNode)
+		goto rightSwitch
 	case *ast.PublicConstantNode:
 		rightName = r.Value
 	case *ast.PrivateConstantNode:
@@ -7692,8 +8109,8 @@ func (c *Checker) resolveConstantLookupType(node *ast.ConstantLookupNode) (*type
 		)
 		return nil, typeName
 	}
-	if len(subtype.FullName) > 0 {
-		typeName = subtype.FullName
+	if len(subtype.FullName()) > 0 {
+		typeName = subtype.FullName()
 	}
 
 	if types.IsNoValue(subtype.Type) || types.IsConstantPlaceholder(subtype.Type) {
@@ -7711,13 +8128,19 @@ func (c *Checker) resolveConstantLookupType(node *ast.ConstantLookupNode) (*type
 	if !c.checkTypeIfNecessary(typeName, node.Right.Location()) {
 		return nil, typeName
 	}
+	c.addIdentifierInstance(subtype, node.Right.Location())
 	return subtype, typeName
 }
 
 func (c *Checker) getConstantLookupTypeForMacro(node *ast.ConstantLookupNode) types.Type {
 	var leftContainerType types.Type
 
-	switch l := node.Left.(type) {
+	left := node.Left
+leftSwitch:
+	switch l := left.(type) {
+	case *ast.MacroArgumentNode:
+		left = l.Expression
+		goto leftSwitch
 	case *ast.PublicConstantNode:
 		leftContainerType = c.getSimpleConstantTypeForMacro(l.Value)
 	case *ast.PrivateConstantNode:
@@ -7729,7 +8152,12 @@ func (c *Checker) getConstantLookupTypeForMacro(node *ast.ConstantLookupNode) ty
 	}
 
 	var rightName string
-	switch r := node.Right.(type) {
+	right := node.Right
+rightSwitch:
+	switch r := right.(type) {
+	case *ast.MacroArgumentNode:
+		right = r.Expression.(ast.ComplexConstantNode)
+		goto rightSwitch
 	case *ast.PublicConstantNode:
 		rightName = r.Value
 	case *ast.PrivateConstantNode:
@@ -7767,8 +8195,14 @@ func (c *Checker) checkComplexConstantType(node ast.ExpressionNode) ast.ComplexC
 	case *ast.GenericConstantNode:
 		c.checkGenericConstantType(n)
 		return n
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.checkComplexConstantType(n.Expression)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil
 		}
 		panic(
@@ -7787,8 +8221,14 @@ func (c *Checker) getComplexConstantTypeForMacro(node ast.ExpressionNode) types.
 		return c.getConstantLookupTypeForMacro(n)
 	case *ast.GenericConstantNode:
 		return c.getComplexConstantTypeForMacro(n.Constant)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.getComplexConstantTypeForMacro(n.Expression)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return nil
 		}
 		panic(
@@ -7981,7 +8421,11 @@ func (c *Checker) checkSimpleConstantType(name string, location *position.Locati
 		return types.Untyped{}
 	}
 
-	constant.AppendUse(location)
+	constant.AddUseFile(location.FilePath)
+	if c.LSPData != nil {
+		c.LSPData.AddUse(name, location)
+		c.addIdentifierInstance(constant, location)
+	}
 	return c.resolveGenericType(constant.Type, location)
 }
 
@@ -8074,7 +8518,12 @@ func (c *Checker) checkTypeNode(node ast.TypeNode) ast.TypeNode {
 		return n
 	case *ast.MacroBoundaryNode:
 		stmt := n.Body[0].(*ast.TypeStatementNode)
+
+		prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+		c.flags.SetFlag(inExpandedMacroFlag)
 		typeNode := c.checkTypeNode(stmt.TypeNode)
+		c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+
 		stmt.TypeNode = typeNode
 		n.SetType(c.TypeOf(typeNode))
 		return n
@@ -8131,6 +8580,12 @@ func (c *Checker) checkTypeNode(node ast.TypeNode) ast.TypeNode {
 		return c.checkInstanceOfTypeNode(n)
 	case *ast.UnhygienicNode:
 		return c.checkTypeUnhygienicNode(n)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.checkTypeNode(n.Expression.(ast.TypeNode))
 	default:
 		c.addFailure(
 			fmt.Sprintf("invalid type node %T", node),
@@ -8149,7 +8604,7 @@ func (c *Checker) checkUnaryTypeNode(node *ast.UnaryTypeNode) ast.TypeNode {
 		negate = true
 	case token.PLUS:
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return node
 		}
 		panic(fmt.Sprintf("invalid unary type operator: %s", node.Op.Type.Name()))
@@ -8340,7 +8795,7 @@ func (c *Checker) checkBinaryTypeExpressionNode(node *ast.BinaryTypeNode) ast.Ty
 		node.SetType(typ)
 		return node
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return node
 		}
 		panic("invalid binary type expression operator")
@@ -8381,13 +8836,14 @@ func (c *Checker) addUninitialisedLocalError(name string, loc *position.Location
 	)
 }
 
-func (c *Checker) checkIdentifier(value string, loc *position.Location) (*local, types.Type) {
+func (c *Checker) checkIdentifier(value string, loc *position.Location) (*Local, types.Type) {
 	local, _ := c.resolveLocal(value, loc)
 	if local == nil {
 		return nil, types.Untyped{}
 	}
 
 	local.AppendUse(loc)
+	c.addIdentifierInstance(local, loc)
 	if !local.initialised {
 		c.addUninitialisedLocalError(value, loc)
 	}
@@ -8428,6 +8884,7 @@ func (c *Checker) checkInstanceVariable(name string, location *position.Location
 		return nil
 	}
 
+	c.addUseLocationToInstanceVariable(ivar, container, location)
 	return ivar
 }
 
@@ -8481,7 +8938,7 @@ func (c *Checker) declareInstanceVariableForAttribute(name symbol.Symbol, typ ty
 			)
 		}
 	} else {
-		c.declareInstanceVariable(name, typ, "", isImmutable, location)
+		c.declareInstanceVariable(name, typ, "", isImmutable, location, location)
 	}
 }
 
@@ -8594,6 +9051,8 @@ func (c *Checker) checkSignatureOfInstanceVariableDeclaration(node *ast.Instance
 		declaredType = c.TypeOf(declaredTypeNode)
 		node.TypeNode = declaredTypeNode
 		if ivar != nil {
+			c.addIdentifierInstance(ivar, node.Name.Location())
+
 			if ivar.SingleAssignment != false {
 				c.addRedeclareInstanceValueAsVariableError(name, ivarNamespace, node.Location())
 				node.SetType(types.Untyped{})
@@ -8640,9 +9099,9 @@ func (c *Checker) checkSignatureOfInstanceVariableDeclaration(node *ast.Instance
 		node.SetType(types.Untyped{})
 		return
 	}
-
 	node.SetType(declaredType)
-	c.declareInstanceVariable(symbol.ToSymbol(name), declaredType, node.DocComment(), false, node.Location())
+	ivar = c.declareInstanceVariable(symbol.ToSymbol(name), declaredType, node.DocComment(), false, node.Location(), node.Location())
+	c.addIdentifierInstance(ivar, node.Name.Location())
 }
 
 func (c *Checker) checkSignatureOfInstanceValueDeclaration(node *ast.InstanceValueDeclarationNode) {
@@ -8672,6 +9131,8 @@ func (c *Checker) checkSignatureOfInstanceValueDeclaration(node *ast.InstanceVal
 		declaredType = c.TypeOf(declaredTypeNode)
 		node.TypeNode = declaredTypeNode
 		if ivar != nil {
+			c.addIdentifierInstance(ivar, node.Name.Location())
+
 			if ivar.SingleAssignment != true {
 				c.addRedeclareInstanceVariableAsValueError(name, ivarNamespace, node.Location())
 				node.SetType(types.Untyped{})
@@ -8720,7 +9181,8 @@ func (c *Checker) checkSignatureOfInstanceValueDeclaration(node *ast.InstanceVal
 	}
 
 	node.SetType(declaredType)
-	c.declareInstanceVariable(symbol.ToSymbol(name), declaredType, node.DocComment(), true, node.Location())
+	ivar = c.declareInstanceVariable(symbol.ToSymbol(name), declaredType, node.DocComment(), true, node.Location(), node.Location())
+	c.addIdentifierInstance(ivar, node.Name.Location())
 }
 
 func (c *Checker) checkLocalDeclaration(
@@ -8738,6 +9200,8 @@ func (c *Checker) checkLocalDeclaration(
 ) {
 	nameSym := symbol.ToSymbol(name)
 	if variable := c.getLocal(name); variable != nil {
+		variable.AppendUse(identLocation)
+		c.addIdentifierInstance(variable, identLocation)
 		c.addFailure(
 			fmt.Sprintf("cannot redeclare local `%s`", name),
 			location,
@@ -8755,34 +9219,38 @@ func (c *Checker) checkLocalDeclaration(
 				fmt.Sprintf("cannot declare a local without a type `%s`", name),
 				location,
 			)
+			local := newLocal(
+				docComment,
+				nameSym,
+				types.Untyped{},
+				false,
+				singleAssignment,
+				identLocation,
+			)
 			c.addLocal(
 				nameSym,
-				newLocal(
-					docComment,
-					nameSym,
-					types.Untyped{},
-					false,
-					singleAssignment,
-					identLocation,
-				),
+				local,
 			)
+			c.addIdentifierInstance(local, identLocation)
 			return initialiser, typeNode, types.Untyped{}
 		}
 
 		// without an initialiser but with a type
 		declaredTypeNode := c.checkTypeNode(typeNode)
 		declaredType := c.TypeOf(declaredTypeNode)
+		local := newLocal(
+			docComment,
+			nameSym,
+			declaredType,
+			false,
+			singleAssignment,
+			identLocation,
+		)
 		c.addLocal(
 			nameSym,
-			newLocal(
-				docComment,
-				nameSym,
-				declaredType,
-				false,
-				singleAssignment,
-				identLocation,
-			),
+			local,
 		)
+		c.addIdentifierInstance(local, identLocation)
 		return initialiser, declaredTypeNode, types.Void{}
 	}
 
@@ -8819,6 +9287,7 @@ func (c *Checker) checkLocalDeclaration(
 			identLocation,
 		)
 		c.addLocal(nameSym, local)
+		c.addIdentifierInstance(local, identLocation)
 		return init, nil, actualType
 	}
 
@@ -8835,6 +9304,7 @@ func (c *Checker) checkLocalDeclaration(
 		singleAssignment,
 		identLocation,
 	)
+	c.addIdentifierInstance(local, identLocation)
 
 	var earlierInitialisation bool
 	// if the value assigned is a closure literal
@@ -8974,6 +9444,8 @@ func (c *Checker) checkSelectCaseExpressionNode(node ast.ExpressionNode) ast.Exp
 		return c.checkSelectVariablePatternDeclarationNode(node)
 	case *ast.BinaryExpressionNode:
 		return c.checkSelectBinaryExpressionNode(node)
+	case *ast.MacroArgumentNode:
+		return c.checkSelectCaseExpressionNode(node.Expression)
 	default:
 		c.addFailure(
 			fmt.Sprintf(
@@ -9062,16 +9534,21 @@ func (c *Checker) checkSelectAssignmentExpressionNode(node *ast.AssignmentExpres
 
 func (c *Checker) checkSelectLocalAssignment(node *ast.AssignmentExpressionNode) ast.ExpressionNode {
 	node.Right = c.checkSelectAssignmentRightNode(node.Right)
+	left := node.Left
 
-	switch node.Left.(type) {
+leftSwitch:
+	switch l := left.(type) {
 	case *ast.PublicIdentifierNode, *ast.PrivateIdentifierNode:
+	case *ast.MacroArgumentNode:
+		left = l.Expression
+		goto leftSwitch
 	default:
 		c.addFailure(
 			fmt.Sprintf(
 				"invalid assignment target in select case, expected a local variable/value, got: %T",
-				node.Left,
+				left,
 			),
-			node.Left.Location(),
+			left.Location(),
 		)
 	}
 
@@ -9080,16 +9557,21 @@ func (c *Checker) checkSelectLocalAssignment(node *ast.AssignmentExpressionNode)
 
 func (c *Checker) checkSelectShortVariableDeclaration(node *ast.AssignmentExpressionNode) ast.ExpressionNode {
 	node.Right = c.checkSelectAssignmentRightNode(node.Right)
+	left := node.Left
 
-	switch node.Left.(type) {
+leftSwitch:
+	switch l := left.(type) {
 	case *ast.PublicIdentifierNode, *ast.PrivateIdentifierNode:
+	case *ast.MacroArgumentNode:
+		left = l.Expression
+		goto leftSwitch
 	default:
 		c.addFailure(
 			fmt.Sprintf(
 				"invalid assignment target in select case, expected a local variable/value, got: %T",
-				node.Left,
+				left,
 			),
-			node.Left.Location(),
+			left.Location(),
 		)
 	}
 
@@ -9171,7 +9653,7 @@ func (c *Checker) checkSelectBinaryExpressionNode(node *ast.BinaryExpressionNode
 		nil,
 		[]ast.ExpressionNode{node.Right},
 		nil,
-		node.Location(),
+		node.Op.Location(),
 	)
 	leftType := c.TypeOf(left)
 
@@ -9378,18 +9860,9 @@ func extractConstantName(node ast.ExpressionNode) string {
 	case *ast.PrivateConstantNode:
 		return n.Value
 	case *ast.ConstantLookupNode:
-		return extractConstantNameFromLookup(n)
-	default:
-		return ""
-	}
-}
-
-func extractConstantNameFromLookup(lookup *ast.ConstantLookupNode) string {
-	switch r := lookup.Right.(type) {
-	case *ast.PublicConstantNode:
-		return r.Value
-	case *ast.PrivateConstantNode:
-		return r.Value
+		return extractConstantName(n.Right)
+	case *ast.MacroArgumentNode:
+		return extractConstantName(n.Expression)
 	default:
 		return ""
 	}
@@ -9404,7 +9877,10 @@ func (c *Checker) declareModule(docComment string, namespace types.Namespace, co
 
 		switch t := constantType.(type) {
 		case *types.Module:
-			t.AppendDeclaration(location)
+			t.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(t.Name(), docComment, location)
+			}
 			t.AppendDocComment(docComment)
 			return t
 		case *types.NamespacePlaceholder:
@@ -9416,9 +9892,12 @@ func (c *Checker) declareModule(docComment string, namespace types.Namespace, co
 				t.Methods(),
 				c.runtimeEnv,
 			)
-			module.AppendDeclaration(location)
+			module.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(t.Name(), docComment, location)
+			}
 			t.Namespace = module
-			namespace.DefineConstant(docComment, constantName, module, location)
+			namespace.DefineConstant(docComment, constantName, module, location.FilePath)
 			namespace.DefineSubtype(constantName, module)
 			return module
 		case *types.ConstantPlaceholder:
@@ -9427,34 +9906,48 @@ func (c *Checker) declareModule(docComment string, namespace types.Namespace, co
 				fullConstantName,
 				c.runtimeEnv,
 			)
-			module.AppendDeclaration(location)
+			module.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			c.replaceSimpleNamespacePlaceholder(t, module, module)
-			namespace.DefineConstant(docComment, constantName, module, location)
+			namespace.DefineConstant(docComment, constantName, module, location.FilePath)
 			namespace.DefineSubtype(constantName, module)
 			return module
 		default:
 			c.addRedeclaredConstantError(fullConstantName, location)
 			module := types.NewModule(docComment, fullConstantName, c.runtimeEnv)
-			module.AppendDeclaration(location)
+			module.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			return module
 		}
 	}
 
 	if namespace == nil {
 		module := types.NewModule(docComment, fullConstantName, c.runtimeEnv)
-		module.AppendDeclaration(location)
+		module.AddDeclarationFile(location.FilePath)
+		if c.LSPData != nil {
+			c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+		}
 		return module
 	}
 
-	return namespace.DefineModule(docComment, constantName, c.runtimeEnv, location)
+	module := namespace.DefineModule(docComment, constantName, c.runtimeEnv, location.FilePath)
+	module.AddDeclarationFile(location.FilePath)
+	if c.LSPData != nil {
+		c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+	}
+	return module
 }
 
-func (c *Checker) declareInstanceVariable(name symbol.Symbol, typ types.Type, docComment string, singleAssignment bool, errSpan *position.Location) {
+func (c *Checker) declareInstanceVariable(name symbol.Symbol, typ types.Type, docComment string, singleAssignment bool, errLoc, loc *position.Location) *types.InstanceVariable {
 	container := c.currentConstScope().container
 
 	if !singleAssignment {
 		if class, ok := container.(*types.Class); ok && class.IsImmutable() {
-			c.addInstanceVariableInImmutableClassError(name.String(), container, errSpan)
+			c.addInstanceVariableInImmutableClassError(name.String(), container, errLoc)
 		}
 	}
 
@@ -9465,10 +9958,12 @@ func (c *Checker) declareInstanceVariable(name symbol.Symbol, typ types.Type, do
 				name.String(),
 				types.InspectWithColor(container),
 			),
-			errSpan,
+			errLoc,
 		)
 	}
-	container.DefineInstanceVariable(name, types.NewInstanceVariable(name, typ, docComment, singleAssignment))
+	ivar := types.NewInstanceVariable(name, typ, docComment, loc.FilePath, singleAssignment)
+	container.DefineInstanceVariable(name, ivar)
+	return ivar
 }
 
 func (c *Checker) addInstanceVariableInImmutableClassError(ivarName string, container types.Namespace, errSpan *position.Location) {
@@ -9499,10 +9994,13 @@ func (c *Checker) declareClass(docComment string, abstract, sealed, primitive, n
 				nil,
 				c.runtimeEnv,
 			)
-			class.AppendDeclaration(location)
+			class.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			classSingleton := class.Singleton()
 			c.replaceSimpleNamespacePlaceholder(ct, class, classSingleton)
-			namespace.DefineConstant(docComment, constantName, class.Singleton(), location)
+			namespace.DefineConstant(docComment, constantName, class.Singleton(), location.FilePath)
 			namespace.DefineSubtype(constantName, class)
 			return class
 		default:
@@ -9518,7 +10016,10 @@ func (c *Checker) declareClass(docComment string, abstract, sealed, primitive, n
 				nil,
 				c.runtimeEnv,
 			)
-			class.AppendDeclaration(location)
+			class.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			return class
 		}
 
@@ -9535,7 +10036,10 @@ func (c *Checker) declareClass(docComment string, abstract, sealed, primitive, n
 					location,
 				)
 			}
-			t.AppendDeclaration(location)
+			t.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			t.AppendDocComment(docComment)
 			return t
 		case *types.NamespacePlaceholder:
@@ -9551,9 +10055,12 @@ func (c *Checker) declareClass(docComment string, abstract, sealed, primitive, n
 				t.Methods(),
 				c.runtimeEnv,
 			)
-			class.AppendDeclaration(location)
+			class.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			t.Namespace = class
-			namespace.DefineConstant(docComment, constantName, class.Singleton(), location)
+			namespace.DefineConstant(docComment, constantName, class.Singleton(), location.FilePath)
 			namespace.DefineSubtype(constantName, class)
 			return class
 		default:
@@ -9569,7 +10076,10 @@ func (c *Checker) declareClass(docComment string, abstract, sealed, primitive, n
 				nil,
 				c.runtimeEnv,
 			)
-			class.AppendDeclaration(location)
+			class.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			return class
 		}
 	}
@@ -9586,11 +10096,14 @@ func (c *Checker) declareClass(docComment string, abstract, sealed, primitive, n
 			nil,
 			c.runtimeEnv,
 		)
-		class.AppendDeclaration(location)
+		class.AddDeclarationFile(location.FilePath)
+		if c.LSPData != nil {
+			c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+		}
 		return class
 	}
 
-	return namespace.DefineClass(
+	class := namespace.DefineClass(
 		docComment,
 		abstract,
 		sealed,
@@ -9600,8 +10113,13 @@ func (c *Checker) declareClass(docComment string, abstract, sealed, primitive, n
 		constantName,
 		nil,
 		c.runtimeEnv,
-		location,
+		location.FilePath,
 	)
+	class.AddDeclarationFile(location.FilePath)
+	if c.LSPData != nil {
+		c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+	}
+	return class
 }
 
 func (c *Checker) checkCanAssign(assignedType, targetType types.Type, location *position.Location) bool {
@@ -9679,6 +10197,11 @@ func (c *Checker) hoistStructDeclaration(structNode *ast.StructDeclarationNode) 
 		constantName,
 		structNode.Location(),
 	)
+	if c.LSPData != nil {
+		c.LSPData.AddHashInput("class %s", class.Name())
+		c.addIdentifierInstance(class, c.constantLocation(structNode.Constant))
+	}
+
 	if c.IsHeader() {
 		class.SetNative(true)
 	}
@@ -9803,6 +10326,10 @@ func (c *Checker) hoistModuleDeclarationWithFunc(node *ast.ModuleDeclarationNode
 		if c.IsHeader() {
 			module.SetNative(true)
 		}
+		if c.LSPData != nil {
+			c.LSPData.HashInput.Add(module.InspectSignature())
+			c.addIdentifierInstance(module, c.constantLocation(node.Constant))
+		}
 		node.SetType(module)
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
 	}
@@ -9854,6 +10381,7 @@ func (c *Checker) hoistClassDeclarationWithFunc(node *ast.ClassDeclarationNode, 
 		if c.IsHeader() {
 			class.SetNative(true)
 		}
+		c.addIdentifierInstance(class, c.constantLocation(node.Constant))
 		node.SetType(class)
 		c.registerNamespaceDeclarationCheck(fullConstantName, node, class, c.IsHeader())
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
@@ -9903,6 +10431,7 @@ func (c *Checker) hoistMixinDeclarationWithFunc(node *ast.MixinDeclarationNode, 
 		if c.IsHeader() {
 			mixin.SetNative(true)
 		}
+		c.addIdentifierInstance(mixin, c.constantLocation(node.Constant))
 		c.registerNamespaceDeclarationCheck(fullConstantName, node, mixin, c.IsHeader())
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
 	}
@@ -9947,6 +10476,7 @@ func (c *Checker) hoistInterfaceDeclarationWithFunc(node *ast.InterfaceDeclarati
 			node.Location(),
 		)
 		node.SetType(iface)
+		c.addIdentifierInstance(iface, c.constantLocation(node.Constant))
 		c.registerNamespaceDeclarationCheck(fullConstantName, node, iface, c.IsHeader())
 		node.Constant = ast.NewPublicConstantNode(node.Constant.Location(), fullConstantName)
 	}
@@ -9965,8 +10495,8 @@ func (c *Checker) hoistInterfaceDeclarationWithFunc(node *ast.InterfaceDeclarati
 }
 
 func (c *Checker) ExtractTopLevelUsingFromFile(fileName string) ([]*ast.UsingExpressionNode, bool) {
-	node, ok := c.ASTCache.Get(fileName)
-	if !ok {
+	node := c.ASTCache.GetAST(fileName)
+	if node == nil {
 		return nil, false
 	}
 
@@ -10064,54 +10594,74 @@ func (c *Checker) hoistImports(statements []ast.StatementNode, fileName string) 
 
 func (c *Checker) hoistNamespaceDefinitionsAndMacros(statements []ast.StatementNode) {
 	for _, statement := range statements {
-		switch stmt := statement.(type) {
-		case *ast.ExpressionStatementNode:
-			expression := stmt.Expression
-
-			switch expr := expression.(type) {
-			case *ast.UsingExpressionNode:
-				c.checkUsingExpressionForNamespaces(expr)
-			case *ast.StructDeclarationNode:
-				stmt.Expression = c.hoistStructDeclaration(expr)
-			case *ast.MacroBoundaryNode:
-				c.hoistNamespaceDefinitionsAndMacros(expr.Body)
-			case *ast.DoExpressionNode:
-				c.hoistNamespaceDefinitionsAndMacros(expr.Body)
-			case *ast.MacroDefinitionNode:
-				c.hoistMacroDefinition(expr)
-			case *ast.ModuleDeclarationNode:
-				c.hoistModuleDeclaration(expr)
-			case *ast.ClassDeclarationNode:
-				c.hoistClassDeclaration(expr)
-			case *ast.MixinDeclarationNode:
-				c.hoistMixinDeclaration(expr)
-			case *ast.InterfaceDeclarationNode:
-				c.hoistInterfaceDeclaration(expr)
-			case *ast.SingletonBlockExpressionNode:
-				c.hoistSingletonDeclaration(expr)
-			case *ast.ExtendWhereBlockExpressionNode:
-				c.hoistExtendWhereDeclaration(expr)
-			case *ast.TypeDefinitionNode:
-				c.registerNamedTypeCheck(expr)
-			case *ast.GenericTypeDefinitionNode:
-				c.registerGenericNamedTypeCheck(expr)
-			case *ast.ImplementExpressionNode:
-				c.registerImplementExpressionCheck(expr)
-			case *ast.IncludeExpressionNode:
-				c.registerIncludeExpressionCheck(expr)
-			case *ast.InstanceVariableDeclarationNode,
-				*ast.SetterDeclarationNode, *ast.AttrDeclarationNode:
-				namespace := c.currentMethodScope().container
-				namespace.DefineInstanceVariable(symbol.S_empty, types.NewInstanceVariable(symbol.S_empty, nil, "", false)) // placeholder
-			case *ast.InstanceValueDeclarationNode:
-				namespace := c.currentMethodScope().container
-				namespace.DefineInstanceVariable(symbol.S_empty, types.NewInstanceVariable(symbol.S_empty, nil, "", true)) // placeholder
-			case *ast.GetterDeclarationNode:
-				namespace := c.currentMethodScope().container
-				namespace.DefineInstanceVariable(symbol.S_empty, types.NewInstanceVariable(symbol.S_empty, nil, "", namespace.IsImmutable())) // placeholder
-			}
-		}
+		c.hoistNamespaceDefinitionsAndMacrosInStatement(statement)
 	}
+}
+
+func (c *Checker) hoistNamespaceDefinitionsAndMacrosInStatement(stmt ast.StatementNode) {
+	switch stmt := stmt.(type) {
+	case *ast.ExpressionStatementNode:
+		stmt.Expression = c.hoistNamespaceDefinitionsAndMacrosInExpression(stmt.Expression)
+	}
+}
+
+func (c *Checker) hoistNamespaceDefinitionsAndMacrosInExpression(expr ast.ExpressionNode) ast.ExpressionNode {
+	switch expr := expr.(type) {
+	case *ast.UsingExpressionNode:
+		c.checkUsingExpressionForNamespaces(expr)
+	case *ast.StructDeclarationNode:
+		return c.hoistStructDeclaration(expr)
+	case *ast.MacroBoundaryNode:
+		prevInExpandedMacro := c.flags.HasFlag(inExpandedMacroFlag)
+		c.flags.SetFlag(inExpandedMacroFlag)
+
+		c.hoistNamespaceDefinitionsAndMacros(expr.Body)
+
+		c.flags.SetFlagValue(inExpandedMacroFlag, prevInExpandedMacro)
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+
+		c.hoistNamespaceDefinitionsAndMacrosInExpression(expr.Expression)
+
+		c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+	case *ast.DoExpressionNode:
+		c.hoistNamespaceDefinitionsAndMacros(expr.Body)
+	case *ast.MacroDefinitionNode:
+		c.hoistMacroDefinition(expr)
+	case *ast.ModuleDeclarationNode:
+		c.hoistModuleDeclaration(expr)
+	case *ast.ClassDeclarationNode:
+		c.hoistClassDeclaration(expr)
+	case *ast.MixinDeclarationNode:
+		c.hoistMixinDeclaration(expr)
+	case *ast.InterfaceDeclarationNode:
+		c.hoistInterfaceDeclaration(expr)
+	case *ast.SingletonBlockExpressionNode:
+		c.hoistSingletonDeclaration(expr)
+	case *ast.ExtendWhereBlockExpressionNode:
+		c.hoistExtendWhereDeclaration(expr)
+	case *ast.TypeDefinitionNode:
+		c.registerNamedTypeCheck(expr)
+	case *ast.GenericTypeDefinitionNode:
+		c.registerGenericNamedTypeCheck(expr)
+	case *ast.ImplementExpressionNode:
+		c.registerImplementExpressionCheck(expr)
+	case *ast.IncludeExpressionNode:
+		c.registerIncludeExpressionCheck(expr)
+	case *ast.InstanceVariableDeclarationNode,
+		*ast.SetterDeclarationNode, *ast.AttrDeclarationNode:
+		namespace := c.currentMethodScope().container
+		namespace.DefineInstanceVariable(symbol.S_empty, types.NewInstanceVariable(symbol.S_empty, nil, "", "", false)) // placeholder
+	case *ast.InstanceValueDeclarationNode:
+		namespace := c.currentMethodScope().container
+		namespace.DefineInstanceVariable(symbol.S_empty, types.NewInstanceVariable(symbol.S_empty, nil, "", "", true)) // placeholder
+	case *ast.GetterDeclarationNode:
+		namespace := c.currentMethodScope().container
+		namespace.DefineInstanceVariable(symbol.S_empty, types.NewInstanceVariable(symbol.S_empty, nil, "", "", namespace.IsImmutable())) // placeholder
+	}
+
+	return expr
 }
 
 func (c *Checker) registerImplementExpressionCheck(expr *ast.ImplementExpressionNode) {
@@ -10177,8 +10727,14 @@ func (c *Checker) checkUsingEntryNodeForNamespaces(node ast.UsingEntryNode) ast.
 		return n
 	case *ast.InvalidNode:
 		return n
+	case *ast.MacroArgumentNode:
+		prevInMacroArgument := c.flags.HasFlag(inMacroArgumentFlag)
+		c.flags.SetFlag(inMacroArgumentFlag)
+		defer c.flags.SetFlagValue(inMacroArgumentFlag, prevInMacroArgument)
+
+		return c.checkUsingEntryNodeForNamespaces(n)
 	default:
-		if c.IsLSP() {
+		if c.HasLSPData() {
 			return node
 		}
 		panic(fmt.Sprintf("invalid using entry node: %T", node))
@@ -10210,7 +10766,7 @@ func (c *Checker) checkUsingEntryWithSubentriesForNamespace(node *ast.UsingEntry
 			s.SetType(c.TypeOf(newNode))
 		case *ast.PublicIdentifierNode, *ast.UsingSubentryAsNode, *ast.MacroNameNode:
 		default:
-			if c.IsLSP() {
+			if c.HasLSPData() {
 				return node
 			}
 			panic(fmt.Sprintf("invalid using subentry node: %T", subentry))
@@ -10221,7 +10777,7 @@ func (c *Checker) checkUsingEntryWithSubentriesForNamespace(node *ast.UsingEntry
 }
 
 func (c *Checker) checkUsingConstantLookupEntryNodeForNamespace(node ast.ComplexConstantNode, asName string) ast.ComplexConstantNode {
-	container, constant, fullConstantName, constantName := c.resolveConstantInRoot(node)
+	container, constantType, fullConstantName, constantName := c.resolveConstantInRoot(node)
 	if container == nil {
 		return node
 	}
@@ -10237,21 +10793,21 @@ func (c *Checker) checkUsingConstantLookupEntryNodeForNamespace(node ast.Complex
 	usingNamespace := c.getUsingBufferNamespace(scopeSpan)
 	node.SetType(usingNamespace)
 
-	switch n := constant.(type) {
+	switch n := constantType.(type) {
 	case *types.SingletonClass:
 		usingNamespace.DefineSubtypeWithFullName(newConstantSymbol, fullConstantName, n.AttachedObject)
-		usingNamespace.DefineConstantWithFullName("", newConstantSymbol, fullConstantName, constant, nil)
+		usingNamespace.DefineConstantWithFullName("", newConstantSymbol, fullConstantName, constantType, node.Location().FilePath)
 		return node
 	case *types.Module:
-		usingNamespace.DefineSubtypeWithFullName(newConstantSymbol, fullConstantName, constant)
-		usingNamespace.DefineConstantWithFullName("", newConstantSymbol, fullConstantName, constant, nil)
+		usingNamespace.DefineSubtypeWithFullName(newConstantSymbol, fullConstantName, constantType)
+		usingNamespace.DefineConstantWithFullName("", newConstantSymbol, fullConstantName, constantType, node.Location().FilePath)
 		return node
 	case types.Namespace:
-		usingNamespace.DefineSubtypeWithFullName(newConstantSymbol, fullConstantName, constant)
-		usingNamespace.DefineConstantWithFullName("", newConstantSymbol, fullConstantName, n.Singleton(), nil)
+		usingNamespace.DefineSubtypeWithFullName(newConstantSymbol, fullConstantName, constantType)
+		usingNamespace.DefineConstantWithFullName("", newConstantSymbol, fullConstantName, n.Singleton(), node.Location().FilePath)
 		return node
 	default:
-		usingNamespace.DefineSubtypeWithFullName(newConstantSymbol, fullConstantName, constant)
+		usingNamespace.DefineSubtypeWithFullName(newConstantSymbol, fullConstantName, constantType)
 		return node
 	case nil: // continue
 	}
@@ -10278,8 +10834,8 @@ func (c *Checker) checkUsingConstantLookupEntryNodeForNamespace(node ast.Complex
 	container.DefineSubtype(originalConstantSymbol, placeholderType)
 	usingNamespace.DefineSubtypeWithFullName(newConstantSymbol, fullConstantName, placeholderType)
 
-	container.DefineConstant("", originalConstantSymbol, placeholderConstant, nil)
-	usingNamespace.DefineConstantWithFullName("", newConstantSymbol, fullConstantName, placeholderConstant, nil)
+	container.DefineConstant("", originalConstantSymbol, placeholderConstant, node.Location().FilePath)
+	usingNamespace.DefineConstantWithFullName("", newConstantSymbol, fullConstantName, placeholderConstant, node.Location().FilePath)
 
 	return node
 }
@@ -10315,7 +10871,7 @@ func (c *Checker) checkSimpleUsingEntry(typ types.Type, constName, fullName stri
 	placeholder.Locations.Push(location)
 	c.registerPlaceholderNamespace(placeholder)
 	parentNamespace.DefineSubtype(symbol.ToSymbol(constName), placeholder)
-	parentNamespace.DefineConstant("", symbol.ToSymbol(constName), types.NewSingletonClass(placeholder, nil), nil)
+	parentNamespace.DefineConstant("", symbol.ToSymbol(constName), types.NewSingletonClass(placeholder, nil), location.FilePath)
 	return placeholder
 }
 
@@ -10351,8 +10907,31 @@ func (c *Checker) checkUsingAllEntryNode(node *ast.UsingAllEntryNode) *ast.Using
 	return node
 }
 
-func isLibPath(path string) bool {
+func IsLibPath(path string) bool {
 	return !strings.HasPrefix(path, ".") && !strings.HasPrefix(path, "/")
+}
+
+func PathHasGlob(pattern string) bool {
+	escaped := false
+
+	for _, r := range pattern {
+		if escaped {
+			escaped = false
+			continue
+		}
+
+		if r == '\\' {
+			escaped = true
+			continue
+		}
+
+		switch r {
+		case '*', '?', '[', '{':
+			return true
+		}
+	}
+
+	return false
 }
 
 func (c *Checker) checkImport(node *ast.ImportStatementNode, checkedFileName string) {
@@ -10380,16 +10959,22 @@ func (c *Checker) declareMixin(docComment string, abstract bool, namespace types
 				fullConstantName,
 				c.runtimeEnv,
 			)
-			mixin.AppendDeclaration(location)
+			mixin.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			mixinSingleton := mixin.Singleton()
 			c.replaceSimpleNamespacePlaceholder(ct, mixin, mixinSingleton)
-			namespace.DefineConstant(docComment, constantName, mixinSingleton, location)
+			namespace.DefineConstant(docComment, constantName, mixinSingleton, location.FilePath)
 			namespace.DefineSubtype(constantName, mixin)
 			return mixin
 		default:
 			c.addRedeclaredConstantError(fullConstantName, location)
 			mixin := types.NewMixin(docComment, abstract, fullConstantName, c.runtimeEnv)
-			mixin.AppendDeclaration(location)
+			mixin.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			return mixin
 		}
 
@@ -10406,7 +10991,10 @@ func (c *Checker) declareMixin(docComment string, abstract bool, namespace types
 					location,
 				)
 			}
-			t.AppendDeclaration(location)
+			t.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			t.AppendDocComment(docComment)
 			return t
 		case *types.NamespacePlaceholder:
@@ -10420,26 +11008,40 @@ func (c *Checker) declareMixin(docComment string, abstract bool, namespace types
 				t.Methods(),
 				c.runtimeEnv,
 			)
-			mixin.AppendDeclaration(location)
+			mixin.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			t.Namespace = mixin
-			namespace.DefineConstant(docComment, constantName, mixin.Singleton(), location)
+			namespace.DefineConstant(docComment, constantName, mixin.Singleton(), location.FilePath)
 			namespace.DefineSubtype(constantName, mixin)
 			return mixin
 		default:
 			c.addRedeclaredConstantError(fullConstantName, location)
 			mixin := types.NewMixin(docComment, abstract, fullConstantName, c.runtimeEnv)
-			mixin.AppendDeclaration(location)
+			mixin.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			return mixin
 		}
 	}
 
 	if namespace == nil {
 		mixin := types.NewMixin(docComment, abstract, fullConstantName, c.runtimeEnv)
-		mixin.AppendDeclaration(location)
+		mixin.AddDeclarationFile(location.FilePath)
+		if c.LSPData != nil {
+			c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+		}
 		return mixin
 	}
 
-	return namespace.DefineMixin(docComment, abstract, constantName, c.runtimeEnv, location)
+	mixin := namespace.DefineMixin(docComment, abstract, constantName, c.runtimeEnv, location.FilePath)
+	mixin.AddDeclarationFile(location.FilePath)
+	if c.LSPData != nil {
+		c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+	}
+	return mixin
 }
 
 func (c *Checker) declareInterface(docComment string, namespace types.Namespace, constantType types.Type, fullConstantName string, constantName symbol.Symbol, location *position.Location) *types.Interface {
@@ -10453,23 +11055,32 @@ func (c *Checker) declareInterface(docComment string, namespace types.Namespace,
 				fullConstantName,
 				c.runtimeEnv,
 			)
-			iface.AppendDeclaration(location)
+			iface.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			ifaceSingleton := iface.Singleton()
 			c.replaceSimpleNamespacePlaceholder(ct, iface, ifaceSingleton)
-			namespace.DefineConstant(docComment, constantName, ifaceSingleton, location)
+			namespace.DefineConstant(docComment, constantName, ifaceSingleton, location.FilePath)
 			namespace.DefineSubtype(constantName, iface)
 			return iface
 		default:
 			c.addRedeclaredConstantError(fullConstantName, location)
 			iface := types.NewInterface(docComment, fullConstantName, c.runtimeEnv)
-			iface.AppendDeclaration(location)
+			iface.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			return iface
 		}
 
 		switch t := constantType.(type) {
 		case *types.Interface:
 			t.AppendDocComment(docComment)
-			t.AppendDeclaration(location)
+			t.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			return t
 		case *types.NamespacePlaceholder:
 			iface := types.NewInterfaceWithDetails(
@@ -10480,22 +11091,36 @@ func (c *Checker) declareInterface(docComment string, namespace types.Namespace,
 				t.Methods(),
 				c.runtimeEnv,
 			)
-			iface.AppendDeclaration(location)
+			iface.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			t.Namespace = iface
-			namespace.DefineConstant(docComment, constantName, iface.Singleton(), location)
+			namespace.DefineConstant(docComment, constantName, iface.Singleton(), location.FilePath)
 			namespace.DefineSubtype(constantName, iface)
 			return iface
 		default:
 			c.addRedeclaredConstantError(fullConstantName, location)
 			iface := types.NewInterface(docComment, fullConstantName, c.runtimeEnv)
-			iface.AppendDeclaration(location)
+			iface.AddDeclarationFile(location.FilePath)
+			if c.LSPData != nil {
+				c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+			}
 			return iface
 		}
 	} else if namespace == nil {
 		iface := types.NewInterface(docComment, fullConstantName, c.runtimeEnv)
-		iface.AppendDeclaration(location)
+		iface.AddDeclarationFile(location.FilePath)
+		if c.LSPData != nil {
+			c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+		}
 		return iface
 	} else {
-		return namespace.DefineInterface(docComment, constantName, c.runtimeEnv, location)
+		mixin := namespace.DefineInterface(docComment, constantName, c.runtimeEnv, location.FilePath)
+		mixin.AddDeclarationFile(location.FilePath)
+		if c.LSPData != nil {
+			c.LSPData.AddDeclaration(fullConstantName, docComment, location)
+		}
+		return mixin
 	}
 }

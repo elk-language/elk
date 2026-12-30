@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -16,11 +17,17 @@ type InferredObjectPatternNode struct {
 	Attributes []PatternNode
 }
 
-func (n *InferredObjectPatternNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &InferredObjectPatternNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Attributes:    SpliceSlice(n.Attributes, loc, args, unquote),
-	}
+func (n *InferredObjectPatternNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &InferredObjectPatternNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Attributes:    SpliceSlice(n.Attributes, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *InferredObjectPatternNode) MacroType(env *types.GlobalEnvironment) types.Type {

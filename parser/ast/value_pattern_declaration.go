@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -17,12 +18,18 @@ type ValuePatternDeclarationNode struct {
 	Initialiser ExpressionNode // value assigned to the value
 }
 
-func (n *ValuePatternDeclarationNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &ValuePatternDeclarationNode{
-		NodeBase:    NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Pattern:     n.Pattern.splice(loc, args, unquote).(PatternNode),
-		Initialiser: n.Initialiser.splice(loc, args, unquote).(ExpressionNode),
-	}
+func (n *ValuePatternDeclarationNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &ValuePatternDeclarationNode{
+				NodeBase:    NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Pattern:     n.Pattern.splice(loc, args, newFlags).(PatternNode),
+				Initialiser: n.Initialiser.splice(loc, args, newFlags).(ExpressionNode),
+			}
+		},
+	)
 }
 
 func (n *ValuePatternDeclarationNode) MacroType(env *types.GlobalEnvironment) types.Type {

@@ -1,7 +1,10 @@
 package types
 
 import (
+	"strings"
+
 	"github.com/elk-language/elk/bitfield"
+	"github.com/elk-language/elk/concurrent"
 	"github.com/elk-language/elk/value/symbol"
 )
 
@@ -25,6 +28,38 @@ func (m *Mixin) traverse(parent Type, enter func(node, parent Type) TraverseOpti
 	default:
 		return leave(m, parent)
 	}
+}
+
+func (m *Mixin) InspectSignature() string {
+	var buf strings.Builder
+
+	if m.abstract {
+		buf.WriteString("abstract ")
+	}
+
+	if m.native {
+		buf.WriteString("native ")
+	}
+
+	buf.WriteString("mixin ")
+	buf.WriteString(m.name)
+
+	if len(m.typeParameters) > 0 {
+		buf.WriteByte('[')
+		for i, typeParam := range m.typeParameters {
+			if i != 0 {
+				buf.WriteString(", ")
+			}
+			buf.WriteString(typeParam.InspectSignature())
+		}
+		buf.WriteByte(']')
+	}
+
+	return buf.String()
+}
+
+func (m *Mixin) InspectIdentifierSignature() string {
+	return m.InspectSignature()
 }
 
 func (m *Mixin) IsGeneric() bool {
@@ -132,11 +167,13 @@ func NewMixinWithDetails(
 		abstract: abstract,
 		defined:  env.Init,
 		NamespaceBase: NamespaceBase{
-			docComment: docComment,
-			name:       name,
-			constants:  consts,
-			methods:    methods,
-			subtypes:   subtypes,
+			docComment:       docComment,
+			name:             name,
+			constants:        consts,
+			methods:          methods,
+			subtypes:         subtypes,
+			declarationFiles: concurrent.MakeSet[string](),
+			useFiles:         concurrent.MakeSet[string](),
 		},
 	}
 	mixin.singleton = NewSingletonClass(mixin, env.StdSubtypeClass(symbol.C_Mixin))
@@ -170,11 +207,13 @@ func (m *Mixin) Copy() *Mixin {
 		Checked:        m.Checked,
 		typeParameters: m.typeParameters,
 		NamespaceBase: NamespaceBase{
-			docComment: m.docComment,
-			name:       m.name,
-			constants:  m.constants,
-			methods:    m.methods,
-			subtypes:   m.subtypes,
+			docComment:       m.docComment,
+			name:             m.name,
+			constants:        m.constants,
+			methods:          m.methods,
+			subtypes:         m.subtypes,
+			declarationFiles: concurrent.MakeSet[string](),
+			useFiles:         concurrent.MakeSet[string](),
 		},
 	}
 }

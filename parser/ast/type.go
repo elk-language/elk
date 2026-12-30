@@ -8,6 +8,7 @@ type TypeNode interface {
 }
 
 func (*InvalidNode) typeNode()                   {}
+func (*MacroArgumentNode) typeNode()             {}
 func (*SelfLiteralNode) typeNode()               {}
 func (*AnyTypeNode) typeNode()                   {}
 func (*NeverTypeNode) typeNode()                 {}

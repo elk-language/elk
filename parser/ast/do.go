@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elk-language/elk/bitfield"
 	"github.com/elk-language/elk/indent"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/types"
@@ -30,13 +31,19 @@ func (n *DoExpressionNode) HasSingleStatement() bool {
 	return n.HasSingleScope() && len(n.Body) == 1
 }
 
-func (n *DoExpressionNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	return &DoExpressionNode{
-		TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, unquote), typ: n.typ},
-		Body:          SpliceSlice(n.Body, loc, args, unquote),
-		Catches:       SpliceSlice(n.Catches, loc, args, unquote),
-		Finally:       SpliceSlice(n.Finally, loc, args, unquote),
-	}
+func (n *DoExpressionNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			return &DoExpressionNode{
+				TypedNodeBase: TypedNodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags), typ: n.typ},
+				Body:          SpliceSlice(n.Body, loc, args, newFlags),
+				Catches:       SpliceSlice(n.Catches, loc, args, newFlags),
+				Finally:       SpliceSlice(n.Finally, loc, args, newFlags),
+			}
+		},
+	)
 }
 
 func (n *DoExpressionNode) MacroType(env *types.GlobalEnvironment) types.Type {
@@ -284,22 +291,28 @@ type CatchNode struct {
 	Body          []StatementNode // do expression body
 }
 
-func (n *CatchNode) splice(loc *position.Location, args *[]Node, unquote bool) Node {
-	pattern := n.Pattern.splice(loc, args, unquote).(PatternNode)
+func (n *CatchNode) splice(loc *position.Location, args *[]Node, flags bitfield.BitField8) Node {
+	return spliceNewNode(
+		n,
+		flags,
+		func(newFlags bitfield.BitField8) Node {
+			pattern := n.Pattern.splice(loc, args, newFlags).(PatternNode)
 
-	var stackTraceVar IdentifierNode
-	if n.StackTraceVar != nil {
-		stackTraceVar = n.StackTraceVar.splice(loc, args, unquote).(IdentifierNode)
-	}
+			var stackTraceVar IdentifierNode
+			if n.StackTraceVar != nil {
+				stackTraceVar = n.StackTraceVar.splice(loc, args, newFlags).(IdentifierNode)
+			}
 
-	body := SpliceSlice(n.Body, loc, args, unquote)
+			body := SpliceSlice(n.Body, loc, args, newFlags)
 
-	return &CatchNode{
-		NodeBase:      NodeBase{loc: position.SpliceLocation(loc, n.loc, unquote)},
-		Pattern:       pattern,
-		StackTraceVar: stackTraceVar,
-		Body:          body,
-	}
+			return &CatchNode{
+				NodeBase:      NodeBase{loc: position.SpliceLocation(loc, n.loc, newFlags)},
+				Pattern:       pattern,
+				StackTraceVar: stackTraceVar,
+				Body:          body,
+			}
+		},
+	)
 }
 
 func (n *CatchNode) MacroType(env *types.GlobalEnvironment) types.Type {

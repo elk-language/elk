@@ -1056,7 +1056,7 @@ func TestBytecodeMacroExpansion(t *testing.T) {
 									byte(bytecode.POP),
 									byte(bytecode.RETURN_SELF),
 								},
-								L(P(230, 13, 5), P(258, 13, 33)),
+								LP(P(230, 13, 5), P(232, 13, 7), L(P(162, 8, 8), P(196, 8, 42))),
 								bytecode.LineInfoList{
 									bytecode.NewLineInfo(13, 7),
 								},
@@ -1206,7 +1206,7 @@ func TestBytecodeMacroExpansion(t *testing.T) {
 										byte(bytecode.GET_IVAR_0),
 										byte(bytecode.RETURN),
 									},
-									L(P(302, 16, 6), P(332, 16, 36)),
+									LP(P(302, 16, 6), P(307, 16, 11), L(P(210, 9, 7), P(263, 11, 9))),
 									bytecode.LineInfoList{
 										bytecode.NewLineInfo(16, 2),
 									},

@@ -4,8 +4,12 @@
 package position
 
 import (
+	"encoding/binary"
 	"fmt"
 	"unicode/utf8"
+
+	"github.com/cespare/xxhash/v2"
+	"github.com/elk-language/elk/ds"
 )
 
 // Represents something that can be positioned.
@@ -22,6 +26,8 @@ type Position struct {
 	Column     int // Source column number where the fragment starts
 }
 
+var _ ds.Hashable = &Position{}
+
 var Default = New(0, 1, 1)
 var Zero = New(0, 0, 0)
 
@@ -32,6 +38,37 @@ func New(byteOffset, line, column int) *Position {
 		Line:       line,
 		Column:     column,
 	}
+}
+
+func (p *Position) HashUint64() uint64 {
+	h := xxhash.New()
+	b := make([]byte, 8)
+
+	binary.LittleEndian.PutUint64(b, uint64(p.ByteOffset))
+	h.Write(b)
+
+	binary.LittleEndian.PutUint64(b, uint64(p.Line))
+	h.Write(b)
+
+	binary.LittleEndian.PutUint64(b, uint64(p.Column))
+	h.Write(b)
+
+	return h.Sum64()
+}
+
+func (p *Position) EqualAny(other any) bool {
+	o, ok := other.(*Position)
+	if !ok {
+		return false
+	}
+
+	if p.ByteOffset != o.ByteOffset ||
+		p.Line != o.Line ||
+		p.Column != o.Column {
+		return false
+	}
+
+	return true
 }
 
 func (p *Position) Equal(other *Position) bool {
