@@ -1,13 +1,10 @@
 package lsp
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/elk-language/elk"
-	_ "github.com/elk-language/elk/ext/std/test"
 	"github.com/elk-language/elk/lsp/schema"
 	"github.com/elk-language/elk/position"
 	"github.com/elk-language/elk/position/diagnostic"
@@ -98,15 +95,7 @@ func TestDiagnosticToLSPWalksParentLocations(t *testing.T) {
 }
 
 func TestPublishDiagnosticsOnTestFileReturns(t *testing.T) {
-	elk.InitGlobalEnvironment()
-
-	path, err := filepath.Abs(filepath.Join("..", "..", "test", "dupa.elk.test"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatal(err)
-	}
+	path, content := testFile(t)
 
 	l := startTestLSP(t, filepath.Dir(path))
 	done := make(chan struct{})
@@ -121,5 +110,6 @@ func TestPublishDiagnosticsOnTestFileReturns(t *testing.T) {
 		t.Fatal("publishDiagnostics hung while converting test file diagnostics")
 	}
 
-	assertHoverReturns(t, l, path, 4, 4)
+	assertTestFileTypechecked(t, l, path)
+	assertHoverOn(t, l, path, content, "Date.now")
 }
