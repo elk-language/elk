@@ -17,6 +17,7 @@ type Local struct {
 	docComment                 string
 	name                       symbol.Symbol
 	typ                        types.Type
+	param                      *types.Parameter
 	declaration                *position.Location
 	shadowOf                   *Local
 	envIndex                   int
@@ -27,6 +28,10 @@ type Local struct {
 }
 
 var _ types.LocalIdentifier = &Local{}
+
+func (l *Local) Parameter() *types.Parameter {
+	return l.param
+}
 
 func (l *Local) FullName() string {
 	return l.name.String()
@@ -88,7 +93,15 @@ func (l *Local) InspectSignature() string {
 }
 
 func (l *Local) InspectIdentifierSignature() string {
-	return l.Inspect()
+	var buf strings.Builder
+
+	if l.param != nil {
+		buf.WriteString(l.param.InspectIdentifierSignature())
+		buf.WriteString("\n")
+	}
+	buf.WriteString(l.Inspect())
+
+	return buf.String()
 }
 
 func (l *Local) copy() *Local {
@@ -103,6 +116,7 @@ func (l *Local) copy() *Local {
 		uses:                       l.uses,
 		conditionalSpecialisations: l.conditionalSpecialisations,
 		envIndex:                   l.envIndex,
+		param:                      l.param,
 	}
 }
 
@@ -156,6 +170,7 @@ func (l *Local) createShadow() *Local {
 		initialised:      l.initialised,
 		singleAssignment: l.singleAssignment,
 		shadowOf:         l,
+		param:            l.param,
 	}
 }
 
@@ -220,6 +235,18 @@ func newLocal(docComment string, name symbol.Symbol, typ types.Type, initialised
 		typ:              typ,
 		initialised:      initialised,
 		singleAssignment: singleAssignment,
+	}
+}
+
+func newLocalWithParam(docComment string, name symbol.Symbol, typ types.Type, initialised, singleAssignment bool, declaration *position.Location, param *types.Parameter) *Local {
+	return &Local{
+		docComment:       docComment,
+		name:             name,
+		declaration:      declaration,
+		typ:              typ,
+		initialised:      initialised,
+		singleAssignment: singleAssignment,
+		param:            param,
 	}
 }
 

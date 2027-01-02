@@ -1276,7 +1276,8 @@ func (c *Checker) checkMethod(
 			if p.SetInstanceVariable {
 				c.registerInitialisedInstanceVariable(pNameSym)
 			}
-			declaredType = c.TypeOf(p).(*types.Parameter).Type
+			pType := c.TypeOf(p).(*types.Parameter)
+			declaredType = pType.Type
 			if p.TypeNode != nil {
 				declaredTypeNode = p.TypeNode
 				switch p.Kind {
@@ -1294,13 +1295,14 @@ func (c *Checker) checkMethod(
 			}
 			c.addLocal(
 				pNameSym,
-				newLocal(
-					fmt.Sprintf("Method parameter `%s`", p.String()),
+				newLocalWithParam(
+					pType.DocComment(),
 					pNameSym,
 					declaredType,
 					true,
 					checkedMethod.IsGenerator(),
 					p.Name.Location(),
+					pType,
 				),
 			)
 			p.Initialiser = initNode
@@ -1310,7 +1312,8 @@ func (c *Checker) checkMethod(
 			var declaredTypeNode ast.TypeNode
 			pName := c.identifierToName(p.Name)
 			pNameSym := symbol.ToSymbol(pName)
-			declaredType = c.TypeOf(p).(*types.Parameter).Type
+			pType := c.TypeOf(p).(*types.Parameter)
+			declaredType = pType.Type
 			if p.TypeNode != nil {
 				declaredTypeNode = p.TypeNode
 				switch p.Kind {
@@ -1328,13 +1331,14 @@ func (c *Checker) checkMethod(
 			}
 			c.addLocal(
 				pNameSym,
-				newLocal(
-					fmt.Sprintf("Method parameter `%s`", p.String()),
+				newLocalWithParam(
+					pType.DocComment(),
 					pNameSym,
 					declaredType,
 					true,
 					false,
 					p.Name.Location(),
+					pType,
 				),
 			)
 			p.Initialiser = initNode
